@@ -260,4 +260,73 @@ describe("HORORA production directory client", () => {
     expect(header).not.toContain(String(jwk.d));
     expect(second.ok).toBe(true);
   });
+
+  it("selects only the production directory for the live read and session check", async () => {
+    const jwk = await productionJwk();
+    const {
+      clearHororaDirectoryCacheForTests,
+      fetchHororaStagingDirectory,
+      inspectLiveDirectorySession,
+      readLiveAuthorizedModuleDirectory,
+    } = await import("@/app/lib/auth/horora-directory-nexus.server");
+    clearHororaDirectoryCacheForTests();
+    const fetchImpl = vi.fn(async () =>
+      Response.json(directoryBody([entry({ status: "REVOKED" })]))
+    );
+    const read = await readLiveAuthorizedModuleDirectory({
+      query: scope,
+      env: productionEnv(jwk),
+      fetchImpl,
+    });
+    const session = await inspectLiveDirectorySession({
+      nexusActorId: employeeId,
+      hororaOrganizationId: "org-horora",
+      nexusOrganizationId: scope.organizationId,
+      env: productionEnv(jwk),
+      fetchImpl,
+      scope,
+      now: new Date(Date.now() + 60_000),
+    });
+    const held = await inspectLiveDirectorySession({
+      nexusActorId: employeeId,
+      hororaOrganizationId: "org-horora",
+      nexusOrganizationId: scope.organizationId,
+      env: productionEnv(),
+      fetchImpl,
+      scope,
+    });
+    const loose = await inspectLiveDirectorySession({
+      nexusActorId: "nuser_not_canonical",
+      hororaOrganizationId: "org-horora",
+      nexusOrganizationId: scope.organizationId,
+      env: productionEnv(jwk),
+      fetchImpl,
+      scope,
+    });
+    const foreign = await inspectLiveDirectorySession({
+      nexusActorId: employeeId,
+      hororaOrganizationId: "org-horora",
+      nexusOrganizationId: "org_other",
+      env: productionEnv(jwk),
+      fetchImpl,
+      scope: { ...scope, organizationId: "org_other", tenantId: "tenant_other" },
+    });
+    const stagingBlocked = await fetchHororaStagingDirectory({
+      query: scope,
+      env: productionEnv(jwk),
+      fetchImpl,
+      allowOutsideVercel: true,
+    });
+    expect(read.ok).toBe(true);
+    if (read.ok) expect(read.directory.entries.map((row) => row.userId)).toEqual([employeeId]);
+    expect(session).toEqual({ action: "revoke", observation: "revoked" });
+    expect(held).toEqual({ action: "keep", observation: "held" });
+    expect(loose).toEqual({ action: "keep", observation: "absent" });
+    expect(foreign).toEqual({ action: "keep", observation: "unavailable" });
+    expect(stagingBlocked.reasonCode).toBe("RUNTIME_FORBIDDEN");
+    const urls = fetchImpl.mock.calls.map((call) => String((call as unknown as [URL])[0]));
+    expect(urls.length).toBe(2);
+    expect(urls.every((url) => url.startsWith("https://app.tagora.ca/api/nexus/service/authorized-module-directory"))).toBe(true);
+    expect(urls.some((url) => url.includes("staging"))).toBe(false);
+  });
 });

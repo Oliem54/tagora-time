@@ -540,16 +540,27 @@ async function readCachedDirectory(input: {
   fetchImpl?: typeof fetch;
   now?: Date;
 }): Promise<HororaDirectoryFetchResult> {
-  const key = cacheKey(input.query);
+  const production = isHororaProductionDirectoryRuntime(input.env);
+  if (!production && !isHororaStagingDirectoryRuntime(input.env)) {
+    return unavailable("RUNTIME_FORBIDDEN");
+  }
+  const key = `${production ? "production" : "staging"}|${cacheKey(input.query)}`;
   const nowMs = (input.now ?? new Date()).getTime();
   const cached = directoryCache.get(key);
   if (cached && nowMs - cached.at < HORORA_DIRECTORY_REFRESH_MS) return cached.result;
-  const result = await fetchHororaStagingDirectory({
-    query: input.query,
-    env: input.env,
-    fetchImpl: input.fetchImpl,
-    now: input.now,
-  });
+  const result = production
+    ? await fetchHororaProductionDirectory({
+        query: input.query,
+        env: input.env,
+        fetchImpl: input.fetchImpl,
+        now: input.now,
+      })
+    : await fetchHororaStagingDirectory({
+        query: input.query,
+        env: input.env,
+        fetchImpl: input.fetchImpl,
+        now: input.now,
+      });
   directoryCache.set(key, { at: nowMs, result });
   return result;
 }
@@ -684,10 +695,17 @@ export async function inspectLiveDirectorySession(input: {
   scope?: HororaDirectoryScope | null;
 }): Promise<{ action: "keep" | "revoke"; observation: DirectorySessionObservation }> {
   const env = input.env ?? process.env;
-  if (!isHororaStagingDirectoryRuntime(env)) return { action: "keep", observation: "held" };
-  if (!isCanonicalNexusUserId(input.nexusActorId)) {
-    return { action: "keep", observation: "absent" };
+  const production = isHororaProductionDirectoryRuntime(env);
+  if (!production && !isHororaStagingDirectoryRuntime(env)) {
+    return { action: "keep", observation: "held" };
   }
+  if (production && !readHororaProductionDirectoryPrivateJwk(env)) {
+    return { action: "keep", observation: "held" };
+  }
+  const canonical = production
+    ? NEXUS_CANONICAL_NUSER.test(input.nexusActorId)
+    : isCanonicalNexusUserId(input.nexusActorId);
+  if (!canonical) return { action: "keep", observation: "absent" };
   let scope = input.scope ?? null;
   if (!scope) {
     try {
@@ -700,6 +718,9 @@ export async function inspectLiveDirectorySession(input: {
     }
   }
   if (!scope) return { action: "keep", observation: "unavailable" };
+  if (production && !officialDirectoryScope(scope)) {
+    return { action: "keep", observation: "unavailable" };
+  }
   let listed: HororaDirectoryFetchResult;
   try {
     listed = await readCachedDirectory({
