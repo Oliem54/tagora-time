@@ -236,6 +236,10 @@ describe("HORORA production directory client", () => {
     expect(isolated.ok).toBe(true);
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];
     expect(url.origin).toBe(NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN);
+    expect(url.hostname).toBe("tagora-nexus-isolated-validation.vercel.app");
+    expect(url.hostname).not.toBe("app.tagora.ca");
+    expect(url.hostname).not.toBe("tagora-nexus.vercel.app");
+    expect(String(url)).not.toContain("e2twgeppn");
     expect(String(url)).not.toContain("evil.example");
     expect(String(url)).not.toContain("app.staging.tagora.ca");
     const headers = new Headers(init.headers);

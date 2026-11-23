@@ -41,9 +41,19 @@ export const NEXUS_STAGING_DIRECTORY_ORIGIN = "https://app.staging.tagora.ca" as
 /** Nexus Production only. Staging and preview hosts are not accepted. */
 export const NEXUS_PRODUCTION_DIRECTORY_ORIGIN = NEXUS_PUBLIC_ORIGIN;
 
-/** One existing isolated Nexus deployment. Not an alias and not a pattern. */
+/**
+ * Stable Nexus validation alias. Not a deployment hash and not a public domain.
+ * The alias is not created here. app.tagora.ca stays the public directory.
+ */
 export const NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN =
-  "https://tagora-nexus-e2twgeppn-oliem54s-projects.vercel.app" as const;
+  "https://tagora-nexus-isolated-validation.vercel.app" as const;
+
+const PUBLIC_DIRECTORY_HOSTS = new Set([
+  "app.tagora.ca",
+  "time.tagora.ca",
+  "tagora-nexus.vercel.app",
+  "tagora-time.vercel.app",
+]);
 
 /** Exact deployment flag. A URL in this variable is never accepted. */
 export const HORORA_ISOLATED_VALIDATION_ENV = "HORORA_ISOLATED_VALIDATION" as const;
@@ -146,9 +156,23 @@ export function isHororaIsolatedValidation(env: DirectoryEnv): boolean {
   return (env[HORORA_ISOLATED_VALIDATION_ENV] ?? "").trim() === HORORA_ISOLATED_VALIDATION_VALUE;
 }
 
+function stableIsolatedDirectoryOrigin(): string {
+  let url: URL;
+  try {
+    url = new URL(NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN);
+  } catch {
+    return "";
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) return "";
+  if (url.pathname !== "/") return "";
+  if (PUBLIC_DIRECTORY_HOSTS.has(url.hostname)) return "";
+  if (url.origin !== NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN) return "";
+  return url.origin;
+}
+
 export function resolveHororaProductionDirectoryOrigin(env: DirectoryEnv): string {
   if (isHororaProductionDirectoryRuntime(env) && isHororaIsolatedValidation(env)) {
-    return NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN;
+    return stableIsolatedDirectoryOrigin();
   }
   const override = (env[HORORA_DIRECTORY_NEXUS_ORIGIN_ENV] ?? "").trim().replace(/\/$/, "");
   if (!override) return NEXUS_PRODUCTION_DIRECTORY_ORIGIN;
