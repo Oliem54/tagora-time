@@ -41,6 +41,17 @@ export const NEXUS_STAGING_DIRECTORY_ORIGIN = "https://app.staging.tagora.ca" as
 /** Nexus Production only. Staging and preview hosts are not accepted. */
 export const NEXUS_PRODUCTION_DIRECTORY_ORIGIN = NEXUS_PUBLIC_ORIGIN;
 
+/** One existing isolated Nexus deployment. Not an alias and not a pattern. */
+export const NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN =
+  "https://tagora-nexus-e2twgeppn-oliem54s-projects.vercel.app" as const;
+
+/** Exact deployment flag. A URL in this variable is never accepted. */
+export const HORORA_ISOLATED_VALIDATION_ENV = "HORORA_ISOLATED_VALIDATION" as const;
+export const HORORA_ISOLATED_VALIDATION_VALUE = "authorized" as const;
+
+/** Server-only header. The value is never written to the browser or a log. */
+export const VERCEL_AUTOMATION_BYPASS_ENV = "VERCEL_AUTOMATION_BYPASS_SECRET" as const;
+
 /** One consolidated Nexus preview. Not a stable Staging alias. */
 export const NEXUS_CONSOLIDATED_DIRECTORY_ORIGIN =
   "https://tagora-nexus-staging-1m52r47y5-oliem54s-projects.vercel.app" as const;
@@ -131,7 +142,14 @@ export function isHororaProductionDirectoryRuntime(env: DirectoryEnv): boolean {
   return project === HORORA_PRODUCTION_VERCEL_PROJECT_ID;
 }
 
+export function isHororaIsolatedValidation(env: DirectoryEnv): boolean {
+  return (env[HORORA_ISOLATED_VALIDATION_ENV] ?? "").trim() === HORORA_ISOLATED_VALIDATION_VALUE;
+}
+
 export function resolveHororaProductionDirectoryOrigin(env: DirectoryEnv): string {
+  if (isHororaProductionDirectoryRuntime(env) && isHororaIsolatedValidation(env)) {
+    return NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN;
+  }
   const override = (env[HORORA_DIRECTORY_NEXUS_ORIGIN_ENV] ?? "").trim().replace(/\/$/, "");
   if (!override) return NEXUS_PRODUCTION_DIRECTORY_ORIGIN;
   if (override === NEXUS_PRODUCTION_DIRECTORY_ORIGIN) return override;
@@ -166,6 +184,11 @@ export function readHororaProductionDirectoryPrivateJwk(env: DirectoryEnv): JWK 
   } catch {
     return null;
   }
+}
+
+function isolatedProtectionBypass(env: DirectoryEnv, origin: string): string {
+  if (origin !== NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN) return "";
+  return (env[VERCEL_AUTOMATION_BYPASS_ENV] ?? "").trim();
 }
 
 function officialDirectoryScope(query: HororaDirectoryScope): boolean {
@@ -473,7 +496,18 @@ export async function fetchHororaProductionDirectory(input: {
     return { ok: false, httpStatus: null, classification: "query_rejected", reasonCode: "FILTER_REQUIRED" };
   }
   const origin = resolveHororaProductionDirectoryOrigin(env);
-  if (origin !== NEXUS_PRODUCTION_DIRECTORY_ORIGIN) return unavailable("ORIGIN_REJECTED");
+  if (
+    origin !== NEXUS_PRODUCTION_DIRECTORY_ORIGIN &&
+    origin !== NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN
+  ) {
+    return unavailable("ORIGIN_REJECTED");
+  }
+  if (
+    origin === NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN &&
+    !isHororaIsolatedValidation(env)
+  ) {
+    return unavailable("ORIGIN_REJECTED");
+  }
   const privateJwk = readHororaProductionDirectoryPrivateJwk(env);
   if (!privateJwk || typeof privateJwk.d !== "string") return unavailable("DIRECTORY_KEY_UNAVAILABLE");
   let assertion = "";
@@ -503,6 +537,11 @@ export async function fetchHororaProductionDirectory(input: {
   url.searchParams.set("tenantId", input.query.tenantId);
   url.searchParams.set("organizationId", input.query.organizationId);
   url.searchParams.set("moduleKey", input.query.moduleKey);
+  if (url.origin !== origin) return unavailable("ORIGIN_REJECTED");
+  const bypass = isolatedProtectionBypass(env, origin);
+  if (bypass && (assertion.includes(bypass) || url.href.includes(bypass))) {
+    return unavailable("DIRECTORY_KEY_UNAVAILABLE");
+  }
   const fetchImpl = input.fetchImpl ?? fetch;
   let response: Response;
   try {
@@ -511,6 +550,7 @@ export async function fetchHororaProductionDirectory(input: {
       headers: {
         accept: "application/json",
         authorization: `Bearer ${assertion}`,
+        ...(bypass ? { "x-vercel-protection-bypass": bypass } : {}),
       },
       cache: "no-store",
       redirect: "manual",
@@ -544,7 +584,7 @@ async function readCachedDirectory(input: {
   if (!production && !isHororaStagingDirectoryRuntime(input.env)) {
     return unavailable("RUNTIME_FORBIDDEN");
   }
-  const key = `${production ? "production" : "staging"}|${cacheKey(input.query)}`;
+  const key = `${production ? "production" : "staging"}|${production ? resolveHororaProductionDirectoryOrigin(input.env) : resolveHororaDirectoryOrigin(input.env)}|${cacheKey(input.query)}`;
   const nowMs = (input.now ?? new Date()).getTime();
   const cached = directoryCache.get(key);
   if (cached && nowMs - cached.at < HORORA_DIRECTORY_REFRESH_MS) return cached.result;

@@ -197,6 +197,58 @@ describe("HORORA production directory client", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("calls only the exact isolated Nexus deployment when validation is authorized", async () => {
+    const jwk = await productionJwk();
+    const {
+      fetchHororaProductionDirectory,
+      HORORA_ISOLATED_VALIDATION_ENV,
+      HORORA_ISOLATED_VALIDATION_VALUE,
+      NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN,
+    } = await import("@/app/lib/auth/horora-directory-nexus.server");
+    const fetchImpl = vi.fn(async () => Response.json(directoryBody([entry()])));
+    const isolated = await fetchHororaProductionDirectory({
+      query: scope,
+      env: productionEnv(jwk, {
+        [HORORA_ISOLATED_VALIDATION_ENV]: HORORA_ISOLATED_VALIDATION_VALUE,
+        HORORA_DIRECTORY_NEXUS_ORIGIN: "https://evil.example",
+        VERCEL_AUTOMATION_BYPASS_SECRET: "bypass-not-a-key",
+      }),
+      fetchImpl,
+    });
+    const inexact = await fetchHororaProductionDirectory({
+      query: scope,
+      env: productionEnv(jwk, {
+        [HORORA_ISOLATED_VALIDATION_ENV]: NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN,
+      }),
+      fetchImpl,
+    });
+    const stagingFlag = await fetchHororaProductionDirectory({
+      query: scope,
+      env: {
+        ...productionEnv(jwk, {
+          [HORORA_ISOLATED_VALIDATION_ENV]: HORORA_ISOLATED_VALIDATION_VALUE,
+        }),
+        VERCEL_PROJECT_ID: HORORA_STAGING_VERCEL_PROJECT_ID,
+        VERCEL_ENV: "preview",
+      },
+      fetchImpl,
+    });
+    expect(isolated.ok).toBe(true);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(url.origin).toBe(NEXUS_ISOLATED_VALIDATION_DIRECTORY_ORIGIN);
+    expect(String(url)).not.toContain("evil.example");
+    expect(String(url)).not.toContain("app.staging.tagora.ca");
+    const headers = new Headers(init.headers);
+    expect(headers.get("x-vercel-protection-bypass")).toBe("bypass-not-a-key");
+    expect(headers.get("authorization")).not.toContain("bypass-not-a-key");
+    expect(inexact.ok).toBe(true);
+    expect(String((fetchImpl.mock.calls[1] as unknown as [URL])[0])).toContain(
+      "https://app.tagora.ca/"
+    );
+    expect(stagingFlag.reasonCode).toBe("RUNTIME_FORBIDDEN");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("signs the official production contract and drops non-canonical rows", async () => {
     const jwk = await productionJwk();
     const { fetchHororaProductionDirectory } = await import(
