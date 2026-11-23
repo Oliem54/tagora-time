@@ -8,6 +8,7 @@ import type { JWK } from "jose";
 import {
   HORORA_PRODUCTION_VERCEL_PROJECT_ID,
   HORORA_STAGING_VERCEL_PROJECT_ID,
+  NEXUS_PUBLIC_ORIGIN,
 } from "@/app/lib/canonical-domains";
 import {
   HORORA_AUTHORIZED_DIRECTORY_TECHNICAL_KEY,
@@ -22,7 +23,13 @@ import {
 } from "@/app/lib/auth/horora-authorized-module-directory.shared";
 import {
   HORORA_AUTHORIZED_DIRECTORY_SERVICE_PATH,
+  HORORA_DIRECTORY_ASSERTION_TTL_SECONDS,
+  HORORA_DIRECTORY_AUDIENCE,
+  HORORA_DIRECTORY_CLIENT_ID,
+  HORORA_DIRECTORY_PRODUCTION_PRIVATE_JWK_ENV,
+  HORORA_DIRECTORY_SERVICE_ALGORITHM,
   HORORA_DIRECTORY_STAGING_PRIVATE_JWK_ENV,
+  HORORA_PRODUCTION_DIRECTORY_KEY_ID,
   planAuthorizedDirectoryRequest,
   type HororaDirectoryServiceStatus,
 } from "@/app/lib/auth/horora-authorized-module-directory-client.shared";
@@ -30,6 +37,9 @@ import { signHororaDirectoryAssertion } from "@/app/lib/auth/horora-directory-se
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 
 export const NEXUS_STAGING_DIRECTORY_ORIGIN = "https://app.staging.tagora.ca" as const;
+
+/** Nexus Production only. Staging and preview hosts are not accepted. */
+export const NEXUS_PRODUCTION_DIRECTORY_ORIGIN = NEXUS_PUBLIC_ORIGIN;
 
 /** One consolidated Nexus preview. Not a stable Staging alias. */
 export const NEXUS_CONSOLIDATED_DIRECTORY_ORIGIN =
@@ -50,6 +60,7 @@ export const HORORA_DIRECTORY_STAGING_KEY_ID =
   "horora-staging-directory-es256-2026-11-12" as const;
 
 const DIRECTORY_STATUSES = new Set(["ACTIVE", "PENDING", "SUSPENDED", "REVOKED"]);
+const NEXUS_CANONICAL_NUSER = /^nuser_[a-f0-9]{32}$/;
 
 type DirectoryEnv = Record<string, string | undefined>;
 
@@ -112,6 +123,21 @@ export function isHororaStagingDirectoryRuntime(env: DirectoryEnv): boolean {
   return vercelEnv === "preview";
 }
 
+export function isHororaProductionDirectoryRuntime(env: DirectoryEnv): boolean {
+  const project = (env.VERCEL_PROJECT_ID ?? "").trim();
+  const vercelEnv = (env.VERCEL_ENV ?? "").trim();
+  if (project === HORORA_STAGING_VERCEL_PROJECT_ID) return false;
+  if (vercelEnv !== "production") return false;
+  return project === HORORA_PRODUCTION_VERCEL_PROJECT_ID;
+}
+
+export function resolveHororaProductionDirectoryOrigin(env: DirectoryEnv): string {
+  const override = (env[HORORA_DIRECTORY_NEXUS_ORIGIN_ENV] ?? "").trim().replace(/\/$/, "");
+  if (!override) return NEXUS_PRODUCTION_DIRECTORY_ORIGIN;
+  if (override === NEXUS_PRODUCTION_DIRECTORY_ORIGIN) return override;
+  return "";
+}
+
 export function readHororaDirectoryPrivateJwk(env: DirectoryEnv): JWK | null {
   const raw = (env[HORORA_DIRECTORY_STAGING_PRIVATE_JWK_ENV] ?? "").trim();
   if (!raw || raw === "[SENSITIVE]") return null;
@@ -124,6 +150,30 @@ export function readHororaDirectoryPrivateJwk(env: DirectoryEnv): JWK | null {
   } catch {
     return null;
   }
+}
+
+/** Production signer only. The staging private JWK is never read here. */
+export function readHororaProductionDirectoryPrivateJwk(env: DirectoryEnv): JWK | null {
+  const raw = (env[HORORA_DIRECTORY_PRODUCTION_PRIVATE_JWK_ENV] ?? "").trim();
+  if (!raw || raw === "[SENSITIVE]") return null;
+  try {
+    const parsed = JSON.parse(raw) as JWK;
+    if (parsed.kty !== "EC" || parsed.crv !== "P-256" || parsed.d === undefined) return null;
+    const kid = (parsed.kid ?? "").trim();
+    if (kid !== HORORA_PRODUCTION_DIRECTORY_KEY_ID) return null;
+    if (parsed.alg && parsed.alg !== "ES256") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function officialDirectoryScope(query: HororaDirectoryScope): boolean {
+  return (
+    query.tenantId === CONSOLIDATED_SCOPE.tenantId &&
+    query.organizationId === CONSOLIDATED_SCOPE.organizationId &&
+    query.moduleKey === CONSOLIDATED_SCOPE.moduleKey
+  );
 }
 
 function unavailable(reasonCode: string | null = "NEXUS_UNAVAILABLE"): HororaDirectoryFetchFailure {
@@ -351,6 +401,139 @@ export async function fetchHororaStagingDirectory(input: {
   return parsed;
 }
 
+function readSignedAssertion(token: string): {
+  kid: string;
+  iss: string;
+  sub: string;
+  aud: string;
+  tenantId: string;
+  organizationId: string;
+  moduleKey: string;
+  exp: number;
+  iat: number;
+  jti: string;
+} | null {
+  const [encodedHeader, encodedPayload] = token.split(".");
+  if (!encodedHeader || !encodedPayload || token.split(".").length !== 3) return null;
+  try {
+    const header = JSON.parse(Buffer.from(encodedHeader, "base64url").toString("utf8")) as {
+      alg?: unknown;
+      kid?: unknown;
+      typ?: unknown;
+    };
+    const payload = JSON.parse(Buffer.from(encodedPayload, "base64url").toString("utf8")) as {
+      iss?: unknown;
+      sub?: unknown;
+      aud?: unknown;
+      tenant_id?: unknown;
+      organization_id?: unknown;
+      module_key?: unknown;
+      exp?: unknown;
+      iat?: unknown;
+      jti?: unknown;
+    };
+    if (header.alg !== HORORA_DIRECTORY_SERVICE_ALGORITHM || header.typ !== "JWT") return null;
+    if (typeof header.kid !== "string" || typeof payload.jti !== "string" || !payload.jti) return null;
+    if (payload.iss !== HORORA_DIRECTORY_CLIENT_ID || payload.sub !== HORORA_DIRECTORY_CLIENT_ID) return null;
+    if (payload.aud !== HORORA_DIRECTORY_AUDIENCE) return null;
+    if (
+      typeof payload.tenant_id !== "string" ||
+      typeof payload.organization_id !== "string" ||
+      typeof payload.module_key !== "string"
+    ) {
+      return null;
+    }
+    if (typeof payload.exp !== "number" || typeof payload.iat !== "number") return null;
+    return {
+      kid: header.kid,
+      iss: payload.iss,
+      sub: payload.sub,
+      aud: payload.aud,
+      tenantId: payload.tenant_id,
+      organizationId: payload.organization_id,
+      moduleKey: payload.module_key,
+      exp: payload.exp,
+      iat: payload.iat,
+      jti: payload.jti,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchHororaProductionDirectory(input: {
+  query: HororaDirectoryScope;
+  env?: DirectoryEnv;
+  fetchImpl?: typeof fetch;
+  now?: Date;
+}): Promise<HororaDirectoryFetchResult> {
+  const env = input.env ?? process.env;
+  if (!isHororaProductionDirectoryRuntime(env)) return unavailable("RUNTIME_FORBIDDEN");
+  if (!officialDirectoryScope(input.query)) {
+    return { ok: false, httpStatus: null, classification: "query_rejected", reasonCode: "FILTER_REQUIRED" };
+  }
+  const origin = resolveHororaProductionDirectoryOrigin(env);
+  if (origin !== NEXUS_PRODUCTION_DIRECTORY_ORIGIN) return unavailable("ORIGIN_REJECTED");
+  const privateJwk = readHororaProductionDirectoryPrivateJwk(env);
+  if (!privateJwk || typeof privateJwk.d !== "string") return unavailable("DIRECTORY_KEY_UNAVAILABLE");
+  let assertion = "";
+  try {
+    assertion = await signHororaDirectoryAssertion({
+      privateJwk,
+      query: input.query,
+      jti: randomUUID(),
+      now: input.now,
+    });
+  } catch {
+    return unavailable("DIRECTORY_KEY_UNAVAILABLE");
+  }
+  if (assertion.includes(privateJwk.d)) return unavailable("DIRECTORY_KEY_UNAVAILABLE");
+  const claims = readSignedAssertion(assertion);
+  if (
+    !claims ||
+    claims.kid !== HORORA_PRODUCTION_DIRECTORY_KEY_ID ||
+    claims.tenantId !== CONSOLIDATED_SCOPE.tenantId ||
+    claims.organizationId !== CONSOLIDATED_SCOPE.organizationId ||
+    claims.moduleKey !== CONSOLIDATED_SCOPE.moduleKey ||
+    claims.exp - claims.iat !== HORORA_DIRECTORY_ASSERTION_TTL_SECONDS
+  ) {
+    return unavailable("DIRECTORY_KEY_UNAVAILABLE");
+  }
+  const url = new URL(HORORA_AUTHORIZED_DIRECTORY_SERVICE_PATH, origin);
+  url.searchParams.set("tenantId", input.query.tenantId);
+  url.searchParams.set("organizationId", input.query.organizationId);
+  url.searchParams.set("moduleKey", input.query.moduleKey);
+  const fetchImpl = input.fetchImpl ?? fetch;
+  let response: Response;
+  try {
+    response = await fetchImpl(url, {
+      method: "GET",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${assertion}`,
+      },
+      cache: "no-store",
+      redirect: "manual",
+    });
+  } catch {
+    return unavailable();
+  }
+  if (response.status >= 300 && response.status < 400) return unavailable("REDIRECT_REJECTED");
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    return unavailable();
+  }
+  if (!response.ok) return classifyHttpFailure(response.status, payload);
+  const parsed = parseAuthorizedDirectoryPayload(payload, input.query);
+  if (!parsed.ok) return { ...parsed, httpStatus: response.status };
+  return {
+    ...parsed,
+    entries: parsed.entries.filter((entry) => NEXUS_CANONICAL_NUSER.test(entry.userId)),
+  };
+}
+
 async function readCachedDirectory(input: {
   query: HororaDirectoryScope;
   env: DirectoryEnv;
@@ -421,6 +604,29 @@ export async function readLiveAuthorizedModuleDirectory(input: {
     }
 > {
   const env = input.env ?? process.env;
+  if (isHororaProductionDirectoryRuntime(env)) {
+    if (!readHororaProductionDirectoryPrivateJwk(env)) return uncertifiedDirectoryRead();
+    const fetched = await fetchHororaProductionDirectory({
+      query: input.query,
+      env,
+      fetchImpl: input.fetchImpl,
+    });
+    if (!fetched.ok) {
+      const status: Exclude<HororaDirectoryServiceStatus, "ready"> =
+        fetched.classification === "query_rejected" ? "query_rejected" : "service_unavailable";
+      return { ok: false, status, directory: null, revocationEnforced: false };
+    }
+    return {
+      ok: true,
+      status: "ready",
+      revocationEnforced: true,
+      directory: {
+        technicalKey: HORORA_AUTHORIZED_DIRECTORY_TECHNICAL_KEY,
+        connected: true,
+        entries: fetched.entries,
+      },
+    };
+  }
   if (!isHororaStagingDirectoryRuntime(env)) {
     return uncertifiedDirectoryRead();
   }

@@ -28,6 +28,16 @@ export const HORORA_DIRECTORY_ASSERTION_TTL_SECONDS = 60 as const;
 export const HORORA_DIRECTORY_STAGING_PRIVATE_JWK_ENV =
   "HORORA_DIRECTORY_STAGING_PRIVATE_JWK" as const;
 
+/**
+ * Private JWK name for the future production directory client.
+ * The value is read only by the server module. This file does not load it.
+ */
+export const HORORA_DIRECTORY_PRODUCTION_PRIVATE_JWK_ENV =
+  "HORORA_DIRECTORY_PRODUCTION_PRIVATE_JWK" as const;
+
+export const HORORA_PRODUCTION_DIRECTORY_KEY_ID =
+  "horora-production-directory-es256-2026-11-23" as const;
+
 export type HororaDirectoryServiceStatus =
   | "service_uncertified"
   | "service_unavailable"
