@@ -1,8 +1,8 @@
-TAGORA Time — Activation de votre accès
+TAGORA HORORA — Activation de votre accès
 
 Bonjour,
 
-Un accès TAGORA Time vous a été attribué. La plateforme permet la gestion des opérations, du terrain et des ressources.
+Un accès TAGORA HORORA vous a été attribué. La plateforme permet la gestion des opérations, du terrain et des ressources.
 
 Activez votre compte et définissez votre mot de passe via ce lien sécurisé :
 {{ .ConfirmationURL }}
@@ -10,5 +10,5 @@ Activez votre compte et définissez votre mot de passe via ce lien sécurisé :
 Si vous n’attendiez pas cet accès, vous pouvez ignorer ce courriel.
 
 ---
-TAGORA Time — Oliem Solutions
+TAGORA HORORA — Oliem Solutions
 Plateforme de gestion interne

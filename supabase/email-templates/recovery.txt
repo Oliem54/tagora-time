@@ -1,8 +1,8 @@
-TAGORA Time — Réinitialisation du mot de passe
+TAGORA HORORA — Réinitialisation du mot de passe
 
 Bonjour,
 
-Une demande de réinitialisation du mot de passe a été effectuée pour votre compte TAGORA Time.
+Une demande de réinitialisation du mot de passe a été effectuée pour votre compte TAGORA HORORA.
 
 Pour définir un nouveau mot de passe, ouvrez ce lien sécurisé dans votre navigateur :
 {{ .ConfirmationURL }}
@@ -12,5 +12,5 @@ Ce lien a une durée de validité limitée.
 Si vous n’êtes pas à l’origine de cette demande, ignorez ce message. Aucun changement ne sera effectué sur votre compte.
 
 ---
-TAGORA Time — Oliem Solutions
+TAGORA HORORA — Oliem Solutions
 Gestion opérationnelle et terrain

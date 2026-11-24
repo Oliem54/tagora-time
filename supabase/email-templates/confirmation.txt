@@ -1,8 +1,8 @@
-TAGORA Time — Confirmez votre adresse courriel
+TAGORA HORORA — Confirmez votre adresse courriel
 
 Bonjour{{ if .Data.full_name }} {{ .Data.full_name }}{{ end }},
 
-Vous recevez ce courriel pour confirmer votre adresse courriel dans TAGORA Time.
+Vous recevez ce courriel pour confirmer votre adresse courriel dans TAGORA HORORA.
 
 Ouvrez ce lien sécurisé pour finaliser la vérification :
 {{ .ConfirmationURL }}
@@ -10,5 +10,5 @@ Ouvrez ce lien sécurisé pour finaliser la vérification :
 Si vous n’attendiez pas cette demande, vous pouvez ignorer ce courriel.
 
 ---
-TAGORA Time — Oliem Solutions
+TAGORA HORORA — Oliem Solutions
 Courriel officiel de validation d’accès
