@@ -134,7 +134,9 @@ describe("HORORA Premium 2027 — official visual tokens", () => {
     expect(authority).not.toMatch(/Avenir Next Regular|JHCNotion|\.otf|\.woff2/);
     expect(css).not.toMatch(/Avenir|JHCNotion|\.otf|\.woff2/);
     const layout = readFileSync(join(root, "src/app/layout.tsx"), "utf8");
-    expect(layout).toContain("from \"next/font/google\"");
+    expect(layout).toContain("geist/font/sans");
+    expect(layout).toContain("geist/font/mono");
+    expect(layout).not.toContain("next/font/google");
     expect(layout).toContain("Geist");
   });
 
