@@ -1,7 +1,7 @@
 /**
  * Local preparation for Nexus AuthorizedModuleDirectory → HORORA admin directory.
  * Read model only. It does not write dossiers, memberships, permissions, punch,
- * GPS, sessions, or Nexus identity maps.
+ * GPS, sessions, or Nexus identity maps. Checkbox posts are refused.
  */
 
 import { ADMIN_FINANCE_PERMISSION } from "@/app/lib/auth/admin-finance";
@@ -126,16 +126,29 @@ export type HororaPermissionSectionSource =
   | "validated_horora_admin_role"
   | "off";
 
+/**
+ * pointage follows the local employe membership. The other sections are not
+ * checkbox writes: sensitive ones stay read-only, and the rest are outside V1.
+ */
+export type HororaPermissionControlClass =
+  | "v1_role_derived"
+  | "voluntarily_disabled"
+  | "out_of_v1";
+
 export type HororaPermissionSectionState = {
   id: HororaPermissionSectionId;
   label: string;
   sensitive: boolean;
   checked: boolean;
   source: HororaPermissionSectionSource;
+  controlClass: HororaPermissionControlClass;
+  /** V1 pointage is saved only by the local employe membership, never by this box. */
+  savePath: "local_employe_membership" | "none";
   /** A Nexus role never fills this checkbox. */
   grantedByNexusRole: false;
   /** This preparation screen does not persist the checkbox. */
   persistedByThisScreen: false;
+  recordedByThisScreen: false;
 };
 
 export type HororaDirectoryUserRow = {
@@ -196,6 +209,90 @@ const SECTION_LABELS: Record<HororaPermissionSectionId, string> = {
 const SENSITIVE = new Set<HororaPermissionSectionId>(
   HORORA_SENSITIVE_PERMISSION_SECTION_IDS
 );
+
+const CONTROL_CLASS: Record<HororaPermissionSectionId, HororaPermissionControlClass> = {
+  pointage: "v1_role_derived",
+  documents: "out_of_v1",
+  dossiers: "out_of_v1",
+  livraisons: "out_of_v1",
+  ressources: "out_of_v1",
+  commissions: "out_of_v1",
+  finance: "voluntarily_disabled",
+  remuneration: "voluntarily_disabled",
+  paie_lecture: "voluntarily_disabled",
+  paie_gestion: "voluntarily_disabled",
+  administration: "voluntarily_disabled",
+};
+
+export function hororaPermissionSectionStatusLabel(
+  section: Pick<HororaPermissionSectionState, "controlClass" | "checked">
+): string {
+  if (section.controlClass === "v1_role_derived") {
+    return section.checked
+      ? "effectif par le rôle employé local · cette case n'enregistre rien"
+      : "non accordé · suit le rôle employé local · cette case n'enregistre rien";
+  }
+  if (section.controlClass === "voluntarily_disabled") {
+    return section.checked
+      ? "effectif par un rôle local déjà validé · cet écran n'enregistre pas cette permission"
+      : "non accordé · cet écran n'enregistre pas cette permission";
+  }
+  return section.checked
+    ? "visible par le rôle local déjà validé · hors périmètre V1 · aucune écriture par cet écran"
+    : "hors périmètre V1 · aucune écriture prévue";
+}
+
+export function refuseHororaPermissionSectionWrite(sectionId: string): {
+  ok: false;
+  recorded: false;
+  writes: 0;
+  status: 400 | 409;
+  code: "section_unknown" | "section_write_not_planned";
+  error: string;
+} {
+  const id = sectionId.trim() as HororaPermissionSectionId;
+  const controlClass = CONTROL_CLASS[id];
+  if (!controlClass) {
+    return {
+      ok: false,
+      recorded: false,
+      writes: 0,
+      status: 400,
+      code: "section_unknown",
+      error: "Section inconnue. Aucune permission n'a été enregistrée.",
+    };
+  }
+  if (controlClass === "v1_role_derived") {
+    return {
+      ok: false,
+      recorded: false,
+      writes: 0,
+      status: 409,
+      code: "section_write_not_planned",
+      error:
+        "Le pointage V1 suit l'appartenance employé locale. Cette case n'enregistre aucune permission.",
+    };
+  }
+  if (controlClass === "voluntarily_disabled") {
+    return {
+      ok: false,
+      recorded: false,
+      writes: 0,
+      status: 409,
+      code: "section_write_not_planned",
+      error:
+        "Cette permission sensible n'est pas enregistrée par User Central. Aucune écriture n'a été faite.",
+    };
+  }
+  return {
+    ok: false,
+    recorded: false,
+    writes: 0,
+    status: 409,
+    code: "section_write_not_planned",
+    error: "Cette fonction est hors périmètre V1. Aucune écriture n'est prévue.",
+  };
+}
 
 function normalizeEmail(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
@@ -284,8 +381,11 @@ function section(input: {
     sensitive: SENSITIVE.has(input.id),
     checked: input.checked,
     source: input.checked ? input.source : "off",
+    controlClass: CONTROL_CLASS[input.id],
+    savePath: input.id === "pointage" ? "local_employe_membership" : "none",
     grantedByNexusRole: false,
     persistedByThisScreen: false,
+    recordedByThisScreen: false,
   };
 }
 

@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Utilisateurs et permissions",
   description:
-    "Préparation locale de l'annuaire HORORA. Aucun enregistrement et aucun accès Nexus en direct.",
+    "Lecture seule de l'annuaire HORORA. Aucune case n'enregistre une permission.",
 };
 
 export default function AdminUsersPermissionsPage() {

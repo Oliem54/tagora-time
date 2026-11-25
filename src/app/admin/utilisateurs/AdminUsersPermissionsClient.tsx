@@ -11,7 +11,7 @@ import {
   pageDirectoryRows,
   type HororaDirectoryScope,
   type HororaDirectoryUserRow,
-  type HororaPermissionSectionState,
+  hororaPermissionSectionStatusLabel,
 } from "@/app/lib/auth/horora-authorized-module-directory.shared";
 
 type DirectoryResponse = {
@@ -23,10 +23,6 @@ type DirectoryResponse = {
   rows?: HororaDirectoryUserRow[];
   error?: string;
 };
-
-function sectionMark(section: HororaPermissionSectionState) {
-  return section.checked ? "Oui" : "Non";
-}
 
 export default function AdminUsersPermissionsClient() {
   const [rows, setRows] = useState<HororaDirectoryUserRow[]>([]);
@@ -104,13 +100,14 @@ export default function AdminUsersPermissionsClient() {
       workspace="admin"
       active="utilisateurs"
       title="Utilisateurs et permissions"
-      subtitle="Préparation locale. Les dossiers et memberships existants restent en place. Aucune case n'est enregistrée."
+      subtitle="Lecture seule. Le pointage suit le rôle employé local. Aucune case n'enregistre une permission."
     >
       <div className="ui-stack-md">
         <p className="tagora-note" style={{ margin: 0, lineHeight: 1.55 }}>
-          Pointage, finance, paie, rémunération, commissions et administration restent des
-          cases distinctes. Un rôle Nexus ne coche aucune case sensible. La révocation
-          d&apos;accès Nexus est préparée côté serveur et n&apos;est pas branchée au handoff.
+          Le pointage V1 est effectif seulement par l&apos;appartenance employé locale. Finance,
+          paie, rémunération et administration restent visibles sans être enregistrées ici.
+          Documents, dossiers, livraisons, ressources et commissions sont hors périmètre V1.
+          Un rôle Nexus ne coche aucune case sensible.
         </p>
 
         {blocker ? (
@@ -268,22 +265,12 @@ function PermissionPreview({
       </p>
       <div className="ui-stack-xs">
         {row.sections.map((section) => (
-          <label
-            key={section.id}
-            style={{ display: "flex", gap: 10, alignItems: "center" }}
-          >
-            <input
-              type="checkbox"
-              checked={section.checked}
-              disabled
-              onChange={() => undefined}
-              aria-label={section.label}
-            />
-            <span>
-              {section.label}
-              {section.sensitive ? " · sensible" : ""} · {sectionMark(section)}
-            </span>
-          </label>
+          <p key={section.id} className="tagora-note" style={{ margin: 0 }}>
+            <strong>{section.label}</strong>
+            {section.sensitive ? " · sensible" : ""}
+            {" · "}
+            {hororaPermissionSectionStatusLabel(section)}
+          </p>
         ))}
       </div>
     </section>
