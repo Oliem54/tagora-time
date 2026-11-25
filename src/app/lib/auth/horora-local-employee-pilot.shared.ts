@@ -6,6 +6,7 @@
 import { planAuthoritativePortalRoleCommit } from "@/app/lib/employee-onboarding-tenant.shared";
 import type { OnboardingMembershipRow } from "@/app/lib/employee-onboarding-tenant.shared";
 import { isCanonicalNexusUserId } from "@/app/lib/auth/horora-authorized-module-directory.shared";
+import { mapOrganizationMembershipRoleToAppRole } from "@/app/lib/auth/organization-role-mapping.shared";
 
 export type HororaNexusAccessStatus =
   | "ACTIVE"
@@ -113,14 +114,15 @@ export function prepareLocalEmployeePilotAssignment(
   }
 
   const hororaOrganizationId = map.hororaOrganizationId.trim();
+  const actorAppRole = mapOrganizationMembershipRoleToAppRole(input.actorMembershipRole);
   if (
-    input.actorMembershipRole !== "admin" ||
+    actorAppRole !== "admin" ||
     !input.actorAuthUserId?.trim() ||
     !sameText(input.actorOrganizationId, hororaOrganizationId)
   ) {
     return refuse(
       "local_admin_required",
-      "Seul un administrateur local HORORA de cette organisation peut préparer l'attribution."
+      "Seul un propriétaire ou un administrateur local HORORA de cette organisation peut préparer l'attribution."
     );
   }
 

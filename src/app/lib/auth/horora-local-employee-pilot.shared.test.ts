@@ -33,7 +33,7 @@ function evidence(
     },
     actorAuthUserId: ACTOR,
     actorOrganizationId: HORORA_ORG,
-    actorMembershipRole: "admin",
+    actorMembershipRole: "organization_admin",
     targetAuthUserId: TARGET,
     targetMemberships: [],
     ...partial,
@@ -149,6 +149,15 @@ describe("local employe pilot preparation", () => {
         })
       )
     ).toMatchObject({ ready: false, code: "organization_map_required" });
+  });
+
+  it("accepts the stored local owner and administrator roles", () => {
+    expect(
+      prepareLocalEmployeePilotAssignment(evidence({ actorMembershipRole: "organization_owner" }))
+    ).toMatchObject({ ready: true, writes: 0, role: "employe", grantsAdmin: false });
+    expect(
+      prepareLocalEmployeePilotAssignment(evidence({ actorMembershipRole: "admin" }))
+    ).toMatchObject({ ready: false, writes: 0, code: "local_admin_required" });
   });
 
   it("accepts only a local HORORA administrator of the mapped organization", () => {
