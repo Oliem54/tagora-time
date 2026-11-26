@@ -3,6 +3,7 @@ import type { NexusHandoffClaims } from "@/app/lib/auth/nexus-handoff";
 import {
   DEFAULT_HORORA_NEXUS_ORGANIZATION_ID,
   NEXUS_TECHNICAL_MODULE_KEY,
+  publicNexusCallbackDenyReason,
 } from "@/app/lib/auth/nexus-handoff-config";
 import {
   resolveAuthorizedMappingTarget,
@@ -249,11 +250,12 @@ describe("Nexus HORORA identity mapping", () => {
     ).resolves.toEqual({ ok: false, reason: "cross_tenant" });
   });
 
-  it("stores only the verified handoff tenant when creating an organization map", async () => {
+  it("does not insert an organization map from the callback", async () => {
     const source = await import("node:fs").then((fs) =>
       fs.readFileSync("src/app/lib/auth/nexus-identity-mapping.server.ts", "utf8")
     );
-    expect(source).toContain("nexus_tenant_id: nexusTenantId");
+    expect(source).not.toContain("ports.insertOrganizationMap");
+    expect(source).not.toContain("ports.insertIdentityMap");
     expect(source).not.toContain("organizationSlugToTenantKey");
     expect(source).not.toContain("tenantKeyToOrganizationSlug");
   });
@@ -317,14 +319,9 @@ describe("Nexus HORORA identity mapping", () => {
     ).resolves.toEqual({ ok: false, reason: "auth_user_missing" });
   });
 
-  it("inserts env-authorized maps only for an existing member", async () => {
-    const identity: Array<{ nexus_actor_id: string; auth_user_id: string; disabled_at: null }> = [];
-    const orgs: Array<{
-      nexus_organization_id: string;
-      nexus_tenant_id: string;
-      organization_id: string;
-      status: string;
-    }> = [];
+  it("does not create an identity or organization map from environment", async () => {
+    const identity: Array<{ nexus_actor_id: string; auth_user_id: string }> = [];
+    const orgs: Array<{ nexus_organization_id: string; organization_id: string }> = [];
     const env = {
       HORORA_NEXUS_ACTOR_ID: "actor-1",
       HORORA_AUTH_USER_ID: AUTH_USER,
@@ -332,76 +329,30 @@ describe("Nexus HORORA identity mapping", () => {
       HORORA_ORGANIZATION_ID: ORG_ID,
     };
     const claims = { ...CLAIMS, organization_id: DEFAULT_HORORA_NEXUS_ORGANIZATION_ID };
-    const result = await resolveNexusHororaBinding(
-      claims,
-      lookups({
-        async findIdentityMaps() {
-          return identity;
-        },
-        async findOrganizationMaps() {
-          return orgs;
-        },
-        async insertIdentityMap(row) {
-          identity.push({ ...row, disabled_at: null });
-          return { duplicate: false };
-        },
-        async insertOrganizationMap(row) {
-          orgs.push({ ...row, status: "active" });
-          return { duplicate: false };
-        },
-      }),
-      env
-    );
-    expect(result.ok).toBe(true);
-    expect(identity).toHaveLength(1);
-    expect(orgs).toEqual([
-      {
-        nexus_organization_id: DEFAULT_HORORA_NEXUS_ORGANIZATION_ID,
-        nexus_tenant_id: claims.tenant_id,
-        organization_id: ORG_ID,
-        status: "active",
-      },
-    ]);
-  });
-
-  it("inserts env-authorized maps when only the existing HORORA user is configured", async () => {
-    const identity: Array<{ nexus_actor_id: string; auth_user_id: string; disabled_at: null }> = [];
-    const orgs: Array<{
-      nexus_organization_id: string;
-      nexus_tenant_id: string;
-      organization_id: string;
-      status: string;
-    }> = [];
-    const env = {
-      HORORA_NEXUS_ACTOR_ID: CLAIMS.user_id,
-      HORORA_AUTH_USER_ID: AUTH_USER,
-      HORORA_ORGANIZATION_ID: ORG_ID,
-    };
-    const claims = { ...CLAIMS, organization_id: DEFAULT_HORORA_NEXUS_ORGANIZATION_ID };
-    const result = await resolveNexusHororaBinding(
-      claims,
-      lookups({
-        async findIdentityMaps() {
-          return identity;
-        },
-        async findOrganizationMaps() {
-          return orgs;
-        },
-        async insertIdentityMap(row) {
-          identity.push({ ...row, disabled_at: null });
-          return { duplicate: false };
-        },
-        async insertOrganizationMap(row) {
-          orgs.push({ ...row, status: "active" });
-          return { duplicate: false };
-        },
-      }),
-      env
-    );
-    expect(result.ok).toBe(true);
-    expect(identity).toEqual([
-      { nexus_actor_id: CLAIMS.user_id, auth_user_id: AUTH_USER, disabled_at: null },
-    ]);
+    await expect(
+      resolveNexusHororaBinding(
+        claims,
+        lookups({
+          async findIdentityMaps() {
+            return [];
+          },
+          async findOrganizationMaps() {
+            return [];
+          },
+          async insertIdentityMap(row) {
+            identity.push(row);
+            return { duplicate: false };
+          },
+          async insertOrganizationMap(row) {
+            orgs.push(row);
+            return { duplicate: false };
+          },
+        }),
+        env
+      )
+    ).resolves.toEqual({ ok: false, reason: "mapping_absent" });
+    expect(identity).toEqual([]);
+    expect(orgs).toEqual([]);
   });
 
   it("does not env-insert when the actor is not authorized", async () => {
@@ -489,31 +440,27 @@ describe("Nexus HORORA identity mapping", () => {
     expect(mappingSource).not.toContain("HORORA_AUTH_USER_ID=");
   });
 
-  it("resolves env-authorized binding when Nexus map tables are unavailable", async () => {
+  it("refuses an environment session when the mapping store is unavailable", async () => {
     const env = {
       HORORA_NEXUS_ACTOR_ID: CLAIMS.user_id,
       HORORA_AUTH_USER_ID: AUTH_USER,
       HORORA_ORGANIZATION_ID: ORG_ID,
     };
     const claims = { ...CLAIMS, organization_id: DEFAULT_HORORA_NEXUS_ORGANIZATION_ID };
-    const result = await resolveNexusHororaBinding(
-      claims,
-      lookups({
-        async findIdentityMaps() {
-          throw new Error('relation "public.horora_nexus_identity_map" does not exist');
-        },
-        async findOrganizationMaps() {
-          throw new Error('relation "public.horora_nexus_organization_map" does not exist');
-        },
-      }),
-      env
-    );
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.binding.authUserId).toBe(AUTH_USER);
-      expect(result.binding.organizationId).toBe(ORG_ID);
-      expect(result.binding.role).toBe("admin");
-    }
+    await expect(
+      resolveNexusHororaBinding(
+        claims,
+        lookups({
+          async findIdentityMaps() {
+            throw new Error('relation "public.horora_nexus_identity_map" does not exist');
+          },
+          async findOrganizationMaps() {
+            throw new Error('relation "public.horora_nexus_organization_map" does not exist');
+          },
+        }),
+        env
+      )
+    ).resolves.toEqual({ ok: false, reason: "mapping_unavailable" });
   });
 
   it("refuses shared auth-user fallback without exact Nexus actor binding", async () => {
@@ -535,29 +482,303 @@ describe("Nexus HORORA identity mapping", () => {
     ).resolves.toEqual({ ok: false, reason: "mapping_unavailable" });
   });
 
-  it("corroborates configured Auth user via membership when auth.admin misses", async () => {
+  it("does not corroborate a session from environment when the identity store is down", async () => {
     const env = {
       HORORA_NEXUS_ACTOR_ID: CLAIMS.user_id,
       HORORA_AUTH_USER_ID: AUTH_USER,
       HORORA_ORGANIZATION_ID: ORG_ID,
     };
     const claims = { ...CLAIMS, organization_id: DEFAULT_HORORA_NEXUS_ORGANIZATION_ID };
+    await expect(
+      resolveNexusHororaBinding(
+        claims,
+        lookups({
+          async findIdentityMaps() {
+            throw new Error('relation "public.horora_nexus_identity_map" does not exist');
+          },
+          async authUserExists() {
+            return false;
+          },
+        }),
+        env
+      )
+    ).resolves.toEqual({ ok: false, reason: "mapping_unavailable" });
+  });
+});
+
+const INTERNAL_ORG = "org_tagora_internal";
+const INTERNAL_TENANT = "tenant_tagora_internal";
+const OLIEM_ORG = "org_oliem_solution";
+const OLIEM_TENANT = "tenant_oliem_solution";
+
+type ActiveMap = {
+  nexus_organization_id: string;
+  nexus_tenant_id: string;
+  organization_id: string;
+  status: string;
+};
+
+function centralClaims(
+  organizationId: string,
+  tenantId: string,
+  userId = "actor-1"
+): NexusHandoffClaims {
+  return {
+    ...CLAIMS,
+    sub: userId,
+    user_id: userId,
+    organization_id: organizationId,
+    tenant_id: tenantId,
+  };
+}
+
+function activeMap(organizationId: string, tenantId: string, status = "active"): ActiveMap {
+  return {
+    nexus_organization_id: organizationId,
+    nexus_tenant_id: tenantId,
+    organization_id: ORG_ID,
+    status,
+  };
+}
+
+function mappedLookups(
+  rows: ActiveMap[],
+  overrides: Partial<NexusMappingLookups> = {}
+): NexusMappingLookups {
+  return lookups({
+    async findOrganizationMaps(nexusOrganizationId: string) {
+      return rows.filter(
+        (row) => row.nexus_organization_id === nexusOrganizationId && row.status === "active"
+      );
+    },
+    async findMembershipsForUser() {
+      return [membership({ role: "organization_owner" })];
+    },
+    ...overrides,
+  });
+}
+
+const LEGACY_ENV = {
+  HORORA_NEXUS_ACTOR_ID: "actor-1",
+  HORORA_AUTH_USER_ID: AUTH_USER,
+  HORORA_NEXUS_ORGANIZATION_ID: INTERNAL_ORG,
+  HORORA_ORGANIZATION_ID: ORG_ID,
+  HORORA_NEXUS_EMPLOYEE_ACTOR_ID: "actor-1",
+  HORORA_EMPLOYEE_AUTH_USER_ID: AUTH_USER,
+};
+
+describe("OLIEM callback fail-closed", () => {
+  it("A accepts TAGORA Internal while that mapping is the active row", async () => {
     const result = await resolveNexusHororaBinding(
-      claims,
-      lookups({
-        async findIdentityMaps() {
-          throw new Error('relation "public.horora_nexus_identity_map" does not exist');
-        },
-        async authUserExists() {
-          return false;
-        },
-      }),
-      env
+      centralClaims(INTERNAL_ORG, INTERNAL_TENANT),
+      mappedLookups([activeMap(INTERNAL_ORG, INTERNAL_TENANT)]),
+      LEGACY_ENV
     );
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.binding.authUserId).toBe(AUTH_USER);
+      expect(result.binding.nexusOrganizationId).toBe(INTERNAL_ORG);
+      expect(result.binding.nexusTenantId).toBe(INTERNAL_TENANT);
+      expect(result.binding.organizationId).toBe(ORG_ID);
+      expect(result.binding.membershipRole).toBe("organization_owner");
       expect(result.binding.role).toBe("admin");
     }
+  });
+
+  it("B accepts an OLIEM token when the OLIEM mapping is the active row", async () => {
+    const result = await resolveNexusHororaBinding(
+      centralClaims(OLIEM_ORG, OLIEM_TENANT),
+      mappedLookups([activeMap(OLIEM_ORG, OLIEM_TENANT)]),
+      LEGACY_ENV
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.binding.nexusOrganizationId).toBe(OLIEM_ORG);
+      expect(result.binding.nexusTenantId).toBe(OLIEM_TENANT);
+      expect(result.binding.organizationId).toBe(ORG_ID);
+    }
+  });
+
+  it("C refuses a TAGORA Internal token after the active mapping is OLIEM", async () => {
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(INTERNAL_ORG, INTERNAL_TENANT),
+        mappedLookups([activeMap(OLIEM_ORG, OLIEM_TENANT)]),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "organization_mapping_absent" });
+  });
+
+  it("D refuses the same legacy token when the environment still names TAGORA Internal", async () => {
+    const inserts: string[] = [];
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(INTERNAL_ORG, INTERNAL_TENANT),
+        mappedLookups([activeMap(OLIEM_ORG, OLIEM_TENANT)], {
+          async insertOrganizationMap() {
+            inserts.push("organization");
+            return { duplicate: false };
+          },
+          async insertIdentityMap() {
+            inserts.push("identity");
+            return { duplicate: false };
+          },
+        }),
+        {
+          ...LEGACY_ENV,
+          HORORA_NEXUS_ORGANIZATION_ID: DEFAULT_HORORA_NEXUS_ORGANIZATION_ID,
+        }
+      )
+    ).resolves.toEqual({ ok: false, reason: "organization_mapping_absent" });
+    expect(inserts).toEqual([]);
+  });
+
+  it("E refuses an absent, inactive, or ambiguous mapping", async () => {
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(OLIEM_ORG, OLIEM_TENANT),
+        mappedLookups([]),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "organization_mapping_absent" });
+
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(OLIEM_ORG, OLIEM_TENANT),
+        lookups({
+          async findOrganizationMaps() {
+            return [activeMap(OLIEM_ORG, OLIEM_TENANT, "inactive")];
+          },
+        }),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "organization_inactive" });
+
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(OLIEM_ORG, OLIEM_TENANT),
+        lookups({
+          async findOrganizationMaps() {
+            return [
+              activeMap(OLIEM_ORG, OLIEM_TENANT),
+              {
+                ...activeMap(OLIEM_ORG, OLIEM_TENANT),
+                organization_id: OTHER_ORG,
+              },
+            ];
+          },
+        }),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "organization_mapping_ambiguous" });
+  });
+
+  it("F does not recreate a historical mapping when the store is empty", async () => {
+    const inserts: string[] = [];
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(INTERNAL_ORG, INTERNAL_TENANT),
+        mappedLookups([], {
+          async findIdentityMaps() {
+            return [];
+          },
+          async insertIdentityMap() {
+            inserts.push("identity");
+            return { duplicate: false };
+          },
+          async insertOrganizationMap() {
+            inserts.push("organization");
+            return { duplicate: false };
+          },
+        }),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "mapping_absent" });
+    expect(inserts).toEqual([]);
+  });
+
+  it("G refuses a mismatched actor, tenant, identity link, or membership", async () => {
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(OLIEM_ORG, OLIEM_TENANT, "nuser_other"),
+        mappedLookups([activeMap(OLIEM_ORG, OLIEM_TENANT)], {
+          async findIdentityMaps() {
+            return [];
+          },
+        }),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "mapping_absent" });
+
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(OLIEM_ORG, INTERNAL_TENANT),
+        mappedLookups([activeMap(OLIEM_ORG, OLIEM_TENANT)]),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "cross_tenant" });
+
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(INTERNAL_ORG, OLIEM_TENANT),
+        mappedLookups([activeMap(OLIEM_ORG, OLIEM_TENANT)]),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "organization_mapping_absent" });
+
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(OLIEM_ORG, OLIEM_TENANT),
+        mappedLookups([activeMap(OLIEM_ORG, OLIEM_TENANT)], {
+          async findIdentityMaps() {
+            return [
+              {
+                nexus_actor_id: "someone-else",
+                auth_user_id: AUTH_USER,
+                disabled_at: null,
+              },
+            ];
+          },
+        }),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "mapping_absent" });
+
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(OLIEM_ORG, OLIEM_TENANT),
+        mappedLookups([activeMap(OLIEM_ORG, OLIEM_TENANT)], {
+          async findMembershipsForUser() {
+            return [];
+          },
+        }),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "membership_missing" });
+  });
+
+  it("H keeps expired and replayed handoffs on the existing deny contract", () => {
+    expect(publicNexusCallbackDenyReason("expired_token")).toBe("handoff_expired");
+    expect(publicNexusCallbackDenyReason("JTI_EXPIRED")).toBe("handoff_expired");
+    expect(publicNexusCallbackDenyReason("JTI_REPLAYED")).toBe("replay");
+    expect(publicNexusCallbackDenyReason("replay")).toBe("replay");
+  });
+
+  it("I refuses a membership that belongs to another local organization", async () => {
+    await expect(
+      resolveNexusHororaBinding(
+        centralClaims(OLIEM_ORG, OLIEM_TENANT),
+        mappedLookups([activeMap(OLIEM_ORG, OLIEM_TENANT)], {
+          async findMembershipsForUser() {
+            return [
+              membership({
+                organization_id: OTHER_ORG,
+                role: "organization_owner",
+              }),
+            ];
+          },
+        }),
+        LEGACY_ENV
+      )
+    ).resolves.toEqual({ ok: false, reason: "cross_tenant" });
   });
 });

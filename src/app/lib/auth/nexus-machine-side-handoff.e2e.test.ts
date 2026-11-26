@@ -80,16 +80,23 @@ describe("machine-side HORORA handoff path (exact actor)", () => {
 
     const lookups: NexusMappingLookups = {
       async findIdentityMaps() {
-        throw new Error('relation "public.horora_nexus_identity_map" does not exist');
+        return [{ nexus_actor_id: SUBJECT, auth_user_id: AUTH_USER, disabled_at: null }];
       },
       async authUserExists() {
-        return false;
+        return true;
       },
       async findMembershipsForUser() {
         return [membership];
       },
       async findOrganizationMaps() {
-        throw new Error('relation "public.horora_nexus_organization_map" does not exist');
+        return [
+          {
+            nexus_organization_id: DEFAULT_HORORA_NEXUS_ORGANIZATION_ID,
+            nexus_tenant_id: "tenant_tagora_internal",
+            organization_id: ORG_ID,
+            status: "active",
+          },
+        ];
       },
       async findOrganization() {
         return { id: ORG_ID, status: "active", deleted_at: null };
