@@ -20,6 +20,9 @@ async function readVerifiedSessionCompany(
       sessionOrganizationId: organizationId,
       employeeOrganizationId: employee?.organizationId ?? null,
       primaryCompany: employee?.primaryCompany ?? null,
+      canWorkForOliemSolutions: employee?.canWorkForOliemSolutions,
+      canWorkForTitanProduitsIndustriels:
+        employee?.canWorkForTitanProduitsIndustriels,
     });
   } catch {
     return null;

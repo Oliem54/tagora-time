@@ -107,6 +107,34 @@ describe("Yves verified company", () => {
     expect(access.canWorkForTitanProduitsIndustriels).toBe(false);
   });
 
+  it("uses the permitted Oliem company when the dossier still points at Titan", () => {
+    expect(
+      selectVerifiedEmployeeCompany({
+        sessionOrganizationId: oliemOrganizationId,
+        employeeOrganizationId: oliemOrganizationId,
+        primaryCompany: "titan_produits_industriels",
+        canWorkForOliemSolutions: true,
+        canWorkForTitanProduitsIndustriels: false,
+      })
+    ).toBe("oliem_solutions");
+    expect(getCompanyLabel("oliem_solutions")).toBe("Oliem Solutions");
+    expect(
+      buildVerifiedOrganizationCompanyAccess("oliem_solutions").canWorkForTitanProduitsIndustriels
+    ).toBe(false);
+  });
+
+  it("keeps Titan when that operating company is permitted in the same organization", () => {
+    expect(
+      selectVerifiedEmployeeCompany({
+        sessionOrganizationId: oliemOrganizationId,
+        employeeOrganizationId: oliemOrganizationId,
+        primaryCompany: "titan_produits_industriels",
+        canWorkForOliemSolutions: true,
+        canWorkForTitanProduitsIndustriels: true,
+      })
+    ).toBe("titan_produits_industriels");
+  });
+
   it("does not display a company from another organization", () => {
     expect(
       selectVerifiedEmployeeCompany({

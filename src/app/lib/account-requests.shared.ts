@@ -258,17 +258,66 @@ export function getUserAllowedCompanies(user: User | null | undefined) {
  * Company shown for a Nexus session. The browser supplies no organization.
  * A fiche from another organization is not displayed.
  */
+const OLIEM_OPERATING_COMPANY = "oliem_solutions";
+const TITAN_OPERATING_COMPANY = "titan_produits_industriels";
+
 export function selectVerifiedEmployeeCompany(input: {
   sessionOrganizationId: string | null | undefined;
   employeeOrganizationId: string | null | undefined;
   primaryCompany: string | null | undefined;
+  canWorkForOliemSolutions?: boolean | null;
+  canWorkForTitanProduitsIndustriels?: boolean | null;
 }): AccountRequestCompany | null {
   const sessionOrganizationId = input.sessionOrganizationId?.trim() || "";
   const employeeOrganizationId = input.employeeOrganizationId?.trim() || "";
   if (!sessionOrganizationId || sessionOrganizationId !== employeeOrganizationId) {
     return null;
   }
-  return normalizeCompany(input.primaryCompany);
+  const primaryCompany = normalizeCompany(input.primaryCompany);
+  const flagsProvided =
+    input.canWorkForOliemSolutions !== undefined ||
+    input.canWorkForTitanProduitsIndustriels !== undefined;
+  if (!flagsProvided || !primaryCompany || operatingCompanyPermitted(primaryCompany, input)) {
+    return primaryCompany;
+  }
+  if (
+    primaryCompany !== OLIEM_OPERATING_COMPANY &&
+    primaryCompany !== TITAN_OPERATING_COMPANY
+  ) {
+    return null;
+  }
+  const permitted = permittedOperatingCompanies(input);
+  return permitted.length === 1 ? permitted[0] : null;
+}
+
+function operatingCompanyPermitted(
+  company: string,
+  input: {
+    canWorkForOliemSolutions?: boolean | null;
+    canWorkForTitanProduitsIndustriels?: boolean | null;
+  }
+): boolean {
+  if (company === OLIEM_OPERATING_COMPANY) {
+    return input.canWorkForOliemSolutions !== false;
+  }
+  if (company === TITAN_OPERATING_COMPANY) {
+    return input.canWorkForTitanProduitsIndustriels === true;
+  }
+  return true;
+}
+
+function permittedOperatingCompanies(input: {
+  canWorkForOliemSolutions?: boolean | null;
+  canWorkForTitanProduitsIndustriels?: boolean | null;
+}): AccountRequestCompany[] {
+  const companies: AccountRequestCompany[] = [];
+  if (input.canWorkForOliemSolutions !== false) {
+    companies.push(OLIEM_OPERATING_COMPANY);
+  }
+  if (input.canWorkForTitanProduitsIndustriels === true) {
+    companies.push(TITAN_OPERATING_COMPANY);
+  }
+  return companies;
 }
 
 export function buildVerifiedOrganizationCompanyAccess(
