@@ -248,10 +248,10 @@ export default function AdminCommissionsPageClient() {
   }
 
   async function updateAchieved(objective: SalesObjectiveRow) {
-    const promptValue =
+      const promptValue =
       objective.target_type === "amount"
-        ? window.prompt("Realise ($ CAD)", String(objective.achieved_amount ?? 0))
-        : window.prompt("Realise (nombre de ventes)", String(objective.achieved_sales_count ?? 0));
+        ? window.prompt("Montant réalisé (CAD)", String(objective.achieved_amount ?? 0))
+        : window.prompt("Nombre de ventes", String(objective.achieved_sales_count ?? 0));
     if (promptValue == null) return;
 
     setActionKey(`achieved:${objective.id}`);
@@ -267,7 +267,11 @@ export default function AdminCommissionsPageClient() {
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(payload.error || "Mise a jour impossible.");
-      setMessage("Realise mis a jour.");
+      setMessage(
+        objective.target_type === "amount"
+          ? "Montant réalisé mis à jour."
+          : "Nombre de ventes mis à jour."
+      );
       setMessageType("success");
       await loadData();
     } catch (error) {
@@ -680,7 +684,11 @@ export default function AdminCommissionsPageClient() {
                     </div>
                     <div className="commissions-list-meta">
                       <span>Cible: {targetLabel(objective)}</span>
-                      <span>Realise: {achievedLabel(objective)}</span>
+                      <span>
+                        {objective.target_type === "amount"
+                          ? `Montant réalisé : ${achievedLabel(objective)}`
+                          : `Nombre de ventes : ${achievedLabel(objective)}`}
+                      </span>
                       <span>Progression: {objective.progress_percent ?? 0}%</span>
                     </div>
                     <div className="commissions-list-actions">
@@ -720,7 +728,9 @@ export default function AdminCommissionsPageClient() {
                         disabled={actionKey != null}
                         onClick={() => void updateAchieved(objective)}
                       >
-                        Saisir realise
+                        {objective.target_type === "amount"
+                          ? "Saisir le montant réalisé"
+                          : "Saisir le nombre de ventes"}
                       </button>
                       <button
                         type="button"
@@ -780,7 +790,7 @@ export default function AdminCommissionsPageClient() {
                   </div>
                   <div className="commissions-list-meta">
                     <span>Base: {formatCad(entry.sales_basis_amount)}</span>
-                    <span>Montant: {formatCad(entry.calculated_amount)}</span>
+                    <span>Montant calculé : {formatCad(entry.calculated_amount)}</span>
                     {entry.validated_at ? (
                       <span>Validee: {new Date(entry.validated_at).toLocaleString("fr-CA")}</span>
                     ) : null}

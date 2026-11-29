@@ -213,7 +213,7 @@ export default function DirectionSalesBookDetailPage({
                 <th>Periode</th>
                 <th>Type</th>
                 <th>Cible (non monetaire)</th>
-                <th>Realise</th>
+                <th>Réalisé</th>
                 <th>Statut</th>
               </tr>
             </thead>

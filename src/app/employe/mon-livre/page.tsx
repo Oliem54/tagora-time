@@ -411,7 +411,10 @@ export default function EmployeMonLivrePage() {
                       {formatDateFr(objective.period_end)}
                     </span>
                     <span>
-                      Cible : {formatTarget(objective)} · Réalisé : {formatAchieved(objective)}
+                      Cible : {formatTarget(objective)} ·{" "}
+                      {objective.target_type === "amount"
+                        ? `Montant réalisé : ${formatAchieved(objective)}`
+                        : `Nombre de ventes : ${formatAchieved(objective)}`}
                     </span>
                   </div>
 
@@ -441,7 +444,7 @@ export default function EmployeMonLivrePage() {
                         <strong>{objective.entries_paid}</strong>
                       </div>
                       <div>
-                        <span className="employe-sales-book-entry-stat-label">Base ventes</span>
+                        <span className="employe-sales-book-entry-stat-label">Montant réalisé</span>
                         <strong>{formatCad(objective.total_sales_basis_amount)}</strong>
                       </div>
                       <div>
