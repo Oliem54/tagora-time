@@ -59,6 +59,12 @@ import DayRamassageMobileSelectHint from "@/app/components/livraisons/day-delive
 import DayRamassageMobileStats from "@/app/components/livraisons/day-delivery/DayRamassageMobileStats";
 import DayRamassageMobileFieldPanel from "@/app/components/livraisons/day-delivery/DayRamassageMobileFieldPanel";
 import DayLivraisonMobileFieldPanel from "@/app/components/livraisons/day-delivery/DayLivraisonMobileFieldPanel";
+import {
+  canUseNamedOriginFallback,
+  gpsBaseLookupOr,
+  plannedDeliveryCompanies,
+  selectActiveCompanyDayStops,
+} from "@/app/lib/livraisons/day-company-scope.shared";
 import { moduleSourceForOperationType } from "@/app/lib/livraisons/mobile-field-capture.shared";
 import StopSignatureQuickCapture from "@/app/components/livraisons/day-delivery/StopSignatureQuickCapture";
 import StopVoiceQuickCapture from "@/app/components/livraisons/day-delivery/StopVoiceQuickCapture";
@@ -612,7 +618,12 @@ async function geocodeAddress(address: string): Promise<GeocodedPoint | null> {
 export default function DayOperationsView({ area, operationMode = "livraison" }: Props) {
   const modeCopy = getDayOpsCopy(area, operationMode);
   const searchParams = useSearchParams();
-  const { user, role, loading: accessLoading, hasPermission } = useCurrentAccess();
+  const { user, role, loading: accessLoading, hasPermission, companyAccess } = useCurrentAccess();
+  const allowedDeliveryCompanyKey = companyAccess.allowedCompanies.join("|");
+  const allowedDeliveryCompanies = useMemo(
+    () => plannedDeliveryCompanies(allowedDeliveryCompanyKey.split("|").filter(Boolean)),
+    [allowedDeliveryCompanyKey]
+  );
   const isMobileFieldViewport = useMobileViewport();
   const [rows, setRows] = useState<Row[]>([]);
   const [chauffeurs, setChauffeurs] = useState<Row[]>([]);
@@ -763,15 +774,19 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
         return;
       }
       setLoading(true);
-      const { data: originData } = await supabase
+      let originQuery = supabase
         .from("gps_bases")
         .select("nom, latitude, longitude, company_context, compagnie, type_base")
-        .or("nom.ilike.%oliem%,type_base.eq.bureau,type_base.eq.siege")
-        .limit(1)
-        .maybeSingle();
+        .or(gpsBaseLookupOr(allowedDeliveryCompanies));
+      if (allowedDeliveryCompanies.length === 1) {
+        originQuery = originQuery.eq("company_context", allowedDeliveryCompanies[0]);
+      } else if (allowedDeliveryCompanies.length > 1) {
+        originQuery = originQuery.in("company_context", allowedDeliveryCompanies);
+      }
+      const { data: originData } = await originQuery.limit(1).maybeSingle();
       if (originData?.latitude && originData?.longitude) {
         const nextOrigin = {
-          label: String(originData.nom || "Oliem Solutions"),
+          label: String(originData.nom || "Dépôt"),
           latitude: Number(originData.latitude),
           longitude: Number(originData.longitude),
         };
@@ -779,7 +794,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
         setReturnOrigin(nextOrigin);
         setOriginAddressInput(nextOrigin.label);
         setReturnAddressInput(nextOrigin.label);
-      } else {
+      } else if (canUseNamedOriginFallback(allowedDeliveryCompanies)) {
         const fallback = await geocodeAddress("Oliem Solutions, Quebec");
         if (fallback) {
           const nextOrigin = { label: "Oliem Solutions", ...fallback };
@@ -819,7 +834,14 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
       if (error) {
         setRows([]);
       } else {
-        const nextRows = (data ?? []) as Row[];
+        const nextRows = selectActiveCompanyDayStops(
+          ((data ?? []) as Row[]).flatMap((row) => {
+            const id = Number(row.id);
+            if (!Number.isFinite(id)) return [];
+            return [{ ...row, id }];
+          }),
+          allowedDeliveryCompanies
+        );
         setRows(nextRows);
         const dossierIds = Array.from(
           new Set(
@@ -847,7 +869,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
           setSelectedId(null);
           setShowDetail(false);
         } else {
-          const firstId = Number((data ?? [])[0]?.id);
+          const firstId = Number(nextRows[0]?.id);
           if (Number.isFinite(firstId)) setSelectedId(firstId);
         }
       }
@@ -856,7 +878,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
 
     if (accessLoading) return;
     void loadDayRows();
-  }, [accessLoading, canUseLivraisons, dateIso, operationMode, user]);
+  }, [accessLoading, allowedDeliveryCompanies, canUseLivraisons, dateIso, operationMode, user]);
 
   const filteredRows = useMemo(() => {
     if (operationMode === "ramassage") {

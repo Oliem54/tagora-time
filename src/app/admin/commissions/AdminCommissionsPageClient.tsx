@@ -16,6 +16,8 @@ import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import { commissionsFetch } from "@/app/lib/commissions/commissions-api.client";
 import {
+  ACHIEVED_AMOUNT_LABEL,
+  ACHIEVED_UNITS_LABEL,
   COMMISSION_STATUS_LABELS,
   OBJECTIVE_STATUS_LABELS,
   RULE_TYPE_LABELS,
@@ -250,8 +252,8 @@ export default function AdminCommissionsPageClient() {
   async function updateAchieved(objective: SalesObjectiveRow) {
       const promptValue =
       objective.target_type === "amount"
-        ? window.prompt("Montant réalisé (CAD)", String(objective.achieved_amount ?? 0))
-        : window.prompt("Nombre de ventes", String(objective.achieved_sales_count ?? 0));
+        ? window.prompt(`${ACHIEVED_AMOUNT_LABEL} (CAD)`, String(objective.achieved_amount ?? 0))
+        : window.prompt(ACHIEVED_UNITS_LABEL, String(objective.achieved_sales_count ?? 0));
     if (promptValue == null) return;
 
     setActionKey(`achieved:${objective.id}`);
@@ -269,8 +271,8 @@ export default function AdminCommissionsPageClient() {
       if (!res.ok) throw new Error(payload.error || "Mise a jour impossible.");
       setMessage(
         objective.target_type === "amount"
-          ? "Montant réalisé mis à jour."
-          : "Nombre de ventes mis à jour."
+          ? `${ACHIEVED_AMOUNT_LABEL} mis à jour.`
+          : `${ACHIEVED_UNITS_LABEL} mises à jour.`
       );
       setMessageType("success");
       await loadData();
@@ -545,7 +547,7 @@ export default function AdminCommissionsPageClient() {
                 }
               >
                 <option value="amount">Montant ($)</option>
-                <option value="sales_count">Nombre de ventes</option>
+                <option value="sales_count">{ACHIEVED_UNITS_LABEL}</option>
               </select>
             </label>
             {createForm.target_type === "amount" ? (
@@ -562,7 +564,7 @@ export default function AdminCommissionsPageClient() {
               </label>
             ) : (
               <label className="tagora-field">
-                <span className="tagora-label">Nombre de ventes cible</span>
+                <span className="tagora-label">{ACHIEVED_UNITS_LABEL} cible</span>
                 <input
                   type="number"
                   min="1"
@@ -686,8 +688,8 @@ export default function AdminCommissionsPageClient() {
                       <span>Cible: {targetLabel(objective)}</span>
                       <span>
                         {objective.target_type === "amount"
-                          ? `Montant réalisé : ${achievedLabel(objective)}`
-                          : `Nombre de ventes : ${achievedLabel(objective)}`}
+                          ? `${ACHIEVED_AMOUNT_LABEL} : ${achievedLabel(objective)}`
+                          : `${ACHIEVED_UNITS_LABEL} : ${achievedLabel(objective)}`}
                       </span>
                       <span>Progression: {objective.progress_percent ?? 0}%</span>
                     </div>
@@ -729,8 +731,8 @@ export default function AdminCommissionsPageClient() {
                         onClick={() => void updateAchieved(objective)}
                       >
                         {objective.target_type === "amount"
-                          ? "Saisir le montant réalisé"
-                          : "Saisir le nombre de ventes"}
+                          ? `Saisir le ${ACHIEVED_AMOUNT_LABEL.toLowerCase()}`
+                          : `Saisir les ${ACHIEVED_UNITS_LABEL.toLowerCase()}`}
                       </button>
                       <button
                         type="button"

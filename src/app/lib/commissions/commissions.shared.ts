@@ -108,6 +108,10 @@ export const RULE_TYPE_LABELS: Record<RuleType, string> = {
   tier_bonus: "Bonus par palier",
 };
 
+/** F4 basis labels. Amounts stay money; the sales count is not renamed to a currency. */
+export const ACHIEVED_AMOUNT_LABEL = "Montant réalisé";
+export const ACHIEVED_UNITS_LABEL = "Unités réalisées";
+
 export function formatCad(value: number) {
   return new Intl.NumberFormat("fr-CA", {
     style: "currency",

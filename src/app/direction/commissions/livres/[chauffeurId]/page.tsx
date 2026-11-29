@@ -12,6 +12,7 @@ import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import { commissionsFetch } from "@/app/lib/commissions/commissions-api.client";
 import {
+  ACHIEVED_UNITS_LABEL,
   OBJECTIVE_STATUS_LABELS,
   objectiveStatusTone,
   type ObjectiveStatus,
@@ -236,12 +237,12 @@ export default function DirectionSalesBookDetailPage({
                     <td>{row.target_type === "sales_count" ? "Volume" : "Objectif qualitatif"}</td>
                     <td>
                       {row.target_type === "sales_count" && row.target_sales_count != null
-                        ? `${row.target_sales_count} ventes`
+                        ? `${row.target_sales_count} ${ACHIEVED_UNITS_LABEL}`
                         : "Reserve admin"}
                     </td>
                     <td>
                       {row.target_type === "sales_count"
-                        ? `${row.achieved_sales_count} ventes`
+                        ? `${row.achieved_sales_count} ${ACHIEVED_UNITS_LABEL}`
                         : "Suivi operationnel"}
                     </td>
                     <td>

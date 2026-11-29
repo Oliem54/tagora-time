@@ -21,6 +21,8 @@ import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import { getHomePathForRole, type AppRole } from "@/app/lib/auth/roles";
 import {
+  ACHIEVED_AMOUNT_LABEL,
+  ACHIEVED_UNITS_LABEL,
   formatCad,
   OBJECTIVE_STATUS_LABELS,
   objectiveStatusTone,
@@ -413,8 +415,8 @@ export default function EmployeMonLivrePage() {
                     <span>
                       Cible : {formatTarget(objective)} ·{" "}
                       {objective.target_type === "amount"
-                        ? `Montant réalisé : ${formatAchieved(objective)}`
-                        : `Nombre de ventes : ${formatAchieved(objective)}`}
+                        ? `${ACHIEVED_AMOUNT_LABEL} : ${formatAchieved(objective)}`
+                        : `${ACHIEVED_UNITS_LABEL} : ${formatAchieved(objective)}`}
                     </span>
                   </div>
 
@@ -444,7 +446,7 @@ export default function EmployeMonLivrePage() {
                         <strong>{objective.entries_paid}</strong>
                       </div>
                       <div>
-                        <span className="employe-sales-book-entry-stat-label">Montant réalisé</span>
+                        <span className="employe-sales-book-entry-stat-label">{ACHIEVED_AMOUNT_LABEL}</span>
                         <strong>{formatCad(objective.total_sales_basis_amount)}</strong>
                       </div>
                       <div>
