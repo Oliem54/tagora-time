@@ -198,7 +198,14 @@ export default function DirectionTerrainPage() {
         supabase.from("direction_terrain_positions").select("id, source_kind, source_label, user_id, chauffeur_id, company_context, latitude, longitude, speed_kmh, gps_status, activity_label, recorded_at, sortie_id, livraison_id, horodateur_event_id, intervention_label, metadata").order("recorded_at", { ascending: false }).limit(2500),
         supabase.from("chauffeurs").select("id, nom").order("id", { ascending: true }),
         supabase.from("sorties_terrain").select("id, date_sortie, temps_total, company_context").order("date_sortie", { ascending: false }).limit(400),
-        supabase.from("livraisons_planifiees").select("id, date_livraison, statut").order("date_livraison", { ascending: false }).limit(400),
+        fetch("/api/livraisons/session-rows?view=terrain", {
+          cache: "no-store",
+          credentials: "same-origin",
+        }).then(async (response) => {
+          const body = (await response.json().catch(() => ({}))) as { rows?: unknown[]; error?: string };
+          if (!response.ok) return { data: null, error: { message: body.error ?? "Lecture refusee." } };
+          return { data: body.rows ?? [], error: null };
+        }),
         supabase.from("horodateur_events").select("id, event_type, occurred_at, company_context").order("occurred_at", { ascending: false }).limit(600),
       ]);
 

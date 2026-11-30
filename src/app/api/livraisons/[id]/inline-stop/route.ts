@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 import { buildUpdateStamp } from "@/app/lib/livraisons/audit-stamp.server";
 import {
   gateFinalizationAfterMerge,
@@ -222,13 +224,14 @@ export async function PATCH(
     const supabase = createAdminSupabaseClient();
     const { data: currentRow, error: currentErr } = await supabase
       .from("livraisons_planifiees")
-      .select("statut, payment_status, payment_balance_due, type_operation")
+      .select("statut, payment_status, payment_balance_due, type_operation, company_context")
       .eq("id", livraisonId)
       .maybeSingle<{
         statut: string | null;
         payment_status: string | null;
         payment_balance_due: number | string | null;
         type_operation: string | null;
+        company_context: string | null;
       }>();
 
     if (currentErr) {
@@ -237,7 +240,7 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    if (!currentRow) {
+    if (!currentRow || deliveryCompanyDenied(currentRow.company_context, recordedCompaniesForUser(user))) {
       return NextResponse.json({ error: { message: "Livraison introuvable." } }, { status: 404 });
     }
 

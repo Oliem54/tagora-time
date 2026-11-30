@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseClientContact, requireDirectionOrAdmin } from "@/app/api/direction/ramassages/_lib";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 
 function normalizePhone(value: string) {
   return value.replace(/\s+/g, "").trim();
@@ -73,7 +75,7 @@ export async function POST(
       .eq("id", pickupId)
       .eq("type_operation", "ramassage_client")
       .maybeSingle<Record<string, unknown>>();
-    if (error || !pickup) {
+    if (error || !pickup || deliveryCompanyDenied(String(pickup.company_context ?? ""), recordedCompaniesForUser(user))) {
       return NextResponse.json({ error: "Ramassage introuvable." }, { status: 404 });
     }
 

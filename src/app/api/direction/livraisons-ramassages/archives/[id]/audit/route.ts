@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { operationType, requireDirectionOrAdminApi } from "@/app/api/direction/livraisons-ramassages/archives/_lib";
+import { firstText, operationType, requireDirectionOrAdminApi } from "@/app/api/direction/livraisons-ramassages/archives/_lib";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 
 type AuditRow = {
   id: number;
@@ -28,7 +30,7 @@ export async function GET(
   try {
     const auth = await requireDirectionOrAdminApi(req);
     if (!auth.ok) return auth.response;
-    const { supabase } = auth;
+    const { supabase, user } = auth;
 
     const { id } = await params;
     const operationId = Number(id);
@@ -39,10 +41,17 @@ export async function GET(
     const limit = Math.min(asPositiveInt(new URL(req.url).searchParams.get("limit"), 20), 100);
     const rowRes = await supabase
       .from("livraisons_planifiees")
-      .select("id,type_operation")
+      .select("id,type_operation,company_context")
       .eq("id", operationId)
       .maybeSingle();
-    if (rowRes.error || !rowRes.data) {
+    if (
+      rowRes.error
+      || !rowRes.data
+      || deliveryCompanyDenied(
+        firstText(rowRes.data as Record<string, string | number | null | undefined>, ["company_context"]),
+        recordedCompaniesForUser(user)
+      )
+    ) {
       return NextResponse.json({ error: "Dossier introuvable." }, { status: 404 });
     }
 

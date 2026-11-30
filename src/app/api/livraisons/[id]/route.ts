@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import { deliveryIdDenied, recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 import { buildUpdateStamp } from "@/app/lib/livraisons/audit-stamp.server";
 import {
   gateFinalizationAfterMerge,
@@ -169,12 +171,13 @@ export async function PATCH(
     const supabase = createAdminSupabaseClient();
     const { data: currentRow, error: currentErr } = await supabase
       .from("livraisons_planifiees")
-      .select("statut, commentaire_operationnel, type_operation")
+      .select("statut, commentaire_operationnel, type_operation, company_context")
       .eq("id", livraisonId)
       .maybeSingle<{
         statut: string | null;
         commentaire_operationnel: string | null;
         type_operation: string | null;
+        company_context: string | null;
       }>();
 
     if (currentErr) {
@@ -185,6 +188,16 @@ export async function PATCH(
       );
     }
     if (!currentRow) {
+      return NextResponse.json(
+        { error: { message: "Livraison introuvable." } },
+        { status: 404 }
+      );
+    }
+    const sessionCompanies = recordedCompaniesForUser(user);
+    const nextCompany = typeof payload.company_context === "string"
+      ? payload.company_context
+      : currentRow.company_context;
+    if (deliveryCompanyDenied(currentRow.company_context, sessionCompanies) || deliveryCompanyDenied(nextCompany, sessionCompanies)) {
       return NextResponse.json(
         { error: { message: "Livraison introuvable." } },
         { status: 404 }
@@ -358,6 +371,9 @@ export async function DELETE(
     }
 
     const supabase = createAdminSupabaseClient();
+    if (await deliveryIdDenied(supabase, livraisonId, recordedCompaniesForUser(user))) {
+      return NextResponse.json({ error: { message: "Livraison introuvable." } }, { status: 404 });
+    }
     const deleteRes = await supabase
       .from("livraisons_planifiees")
       .delete()

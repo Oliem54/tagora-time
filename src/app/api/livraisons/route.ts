@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 import { buildCreateStamp } from "@/app/lib/livraisons/audit-stamp.server";
 import { DEFAULT_RAMASSAGE_PICKUP_ADDRESS } from "@/app/lib/livraisons/ramassage-defaults.server";
 import { geocodeInCanada } from "@/app/lib/geocode-nominatim.server";
@@ -133,6 +135,11 @@ export async function POST(req: NextRequest) {
     }
 
     const body = (await req.json()) as LivraisonCreatePayload;
+
+    const sessionCompanies = recordedCompaniesForUser(user);
+    if (sessionCompanies.length > 0 && deliveryCompanyDenied(asText(body.company_context), sessionCompanies)) {
+      return NextResponse.json({ error: { message: "Entreprise non autorisee." } }, { status: 403 });
+    }
 
     const typeOperation = asText(body.type_operation) ?? "livraison_client";
     const isRamassageClient = typeOperation === "ramassage_client";

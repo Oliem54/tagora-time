@@ -5,6 +5,8 @@ import {
   type AccountRequestCompany,
 } from "@/app/lib/account-requests.shared";
 import { requireAuthenticatedUser } from "@/app/lib/timeclock-api.server";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 
 export async function POST(req: NextRequest) {
   try {
@@ -60,6 +62,13 @@ export async function POST(req: NextRequest) {
 
     const deliveryCompany =
       livraison.company_context ?? livraison.company ?? livraison.compagnie ?? null;
+    const sessionCompanies = recordedCompaniesForUser(auth.user);
+    if (
+      deliveryCompanyDenied(deliveryCompany, sessionCompanies)
+      || deliveryCompanyDenied(billingCompanyContext, sessionCompanies)
+    ) {
+      return NextResponse.json({ error: "Entreprise non autorisee." }, { status: 403 });
+    }
     const intercompanyBillable = deliveryCompany
       ? billingCompanyContext !== deliveryCompany
       : true;

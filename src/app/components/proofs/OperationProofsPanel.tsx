@@ -2,7 +2,11 @@
 
 import Image from "next/image";
 import { type ChangeEvent, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { supabase } from "@/app/lib/supabase/client";
+import {
+  loadOperationProofs,
+  saveOperationProofNote,
+  uploadOperationProofFile,
+} from "@/app/components/livraisons/day-delivery/upload-operation-proof.client";
 import FormField from "@/app/components/ui/FormField";
 import AppCard from "@/app/components/ui/AppCard";
 import PrimaryButton from "@/app/components/ui/PrimaryButton";
@@ -90,10 +94,6 @@ function formatProofDate(value: string | null | undefined) {
 function shortUserRef(id: string | null | undefined) {
   if (!id) return "—";
   return id.length > 10 ? `${id.slice(0, 8)}…` : id;
-}
-
-function buildStoragePrefix(moduleSource: ModuleSource, sourceId: string) {
-  return `operation-proofs/${moduleSource}/${sourceId}`;
 }
 
 export function isPendingOperationId(sourceId: string | number | null | undefined) {
@@ -223,18 +223,12 @@ export default function OperationProofsPanel({
 
   const loadProofs = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("operation_proofs")
-      .select("*")
-      .eq("module_source", moduleSource)
-      .eq("source_id", sourceIdText)
-      .order("date_heure", { ascending: false });
-
-    if (error) {
+    const loaded = await loadOperationProofs({ moduleSource, sourceId: sourceIdText });
+    if (!loaded.ok) {
       setProofs([]);
       setFeedback("Impossible de charger les preuves.");
     } else {
-      setProofs((data ?? []) as OperationProofRow[]);
+      setProofs(loaded.proofs as OperationProofRow[]);
       setFeedback("");
     }
     setLoading(false);
@@ -275,59 +269,24 @@ export default function OperationProofsPanel({
 
   const uploadProof = useCallback(
     async (file: File, typePreuve: ProofType, extra?: UploadExtra) => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) {
-        setFeedback("Session invalide. Reconnecte-toi.");
-        return;
-      }
-
       setUploading(true);
       setFeedback("");
-      const ext = file.name.includes(".") ? file.name.split(".").pop() : "bin";
-      const storageName = `${typePreuve}-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-      const storagePath = `${buildStoragePrefix(moduleSource, sourceIdText)}/${storageName}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("photos-dossiers")
-        .upload(storagePath, file);
-
-      if (uploadError) {
-        setFeedback("Echec upload du fichier.");
-        setUploading(false);
-        return;
-      }
-
-      const { data: publicUrlData } = supabase.storage
-        .from("photos-dossiers")
-        .getPublicUrl(storagePath);
-
       const categorieRow =
         extra?.categorieOverride !== undefined ? extra.categorieOverride : categorieParDefaut;
-
       const commentaireRow =
         extra && Object.prototype.hasOwnProperty.call(extra, "commentaireOverride")
           ? extra.commentaireOverride ?? null
           : commentaire.trim() || null;
-
-      const { error: insertError } = await supabase.from("operation_proofs").insert({
-        module_source: moduleSource,
-        source_id: sourceIdText,
-        type_preuve: typePreuve,
+      const uploaded = await uploadOperationProofFile({
+        moduleSource,
+        sourceId: sourceIdText,
+        typePreuve: typePreuve === "note" ? "document" : typePreuve,
+        file,
         categorie: categorieRow,
-        nom: file.name || storageName,
-        date_heure: new Date().toISOString(),
-        cree_par: user.id,
-        url_fichier: publicUrlData.publicUrl,
-        mime_type: file.type || null,
-        taille: Number.isFinite(file.size) ? file.size : null,
         commentaire: commentaireRow,
-        statut: "captured",
       });
-
-      if (insertError) {
-        setFeedback("Upload fait mais enregistrement impossible.");
+      if (!uploaded.ok) {
+        setFeedback(uploaded.message);
         setUploading(false);
         return;
       }
@@ -345,32 +304,16 @@ export default function OperationProofsPanel({
       setFeedback("Ecris une note avant d'enregistrer.");
       return;
     }
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      setFeedback("Session invalide. Reconnecte-toi.");
-      return;
-    }
-
     setUploading(true);
-    const { error } = await supabase.from("operation_proofs").insert({
-      module_source: moduleSource,
-      source_id: sourceIdText,
-      type_preuve: "note",
+    const saved = await saveOperationProofNote({
+      moduleSource,
+      sourceId: sourceIdText,
+      note,
       categorie: categorieParDefaut,
-      nom: `note-${new Date().toISOString()}`,
-      date_heure: new Date().toISOString(),
-      cree_par: user.id,
-      url_fichier: "",
-      mime_type: "text/plain",
-      taille: note.length,
-      commentaire: note,
-      statut: "captured",
     });
     setUploading(false);
-    if (error) {
-      setFeedback("Impossible d'enregistrer la note.");
+    if (!saved.ok) {
+      setFeedback(saved.message);
       return;
     }
     setCommentaire("");

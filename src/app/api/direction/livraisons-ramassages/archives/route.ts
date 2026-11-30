@@ -4,6 +4,8 @@ import {
   requireDirectionOrAdminApi,
   toArchiveEntry,
 } from "@/app/api/direction/livraisons-ramassages/archives/_lib";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { browserCompanyIsRejected } from "@/app/lib/livraisons/session-company-scope.shared";
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
@@ -125,7 +127,15 @@ export async function GET(req: NextRequest) {
     if (type === "livraison") query = query.or("type_operation.eq.livraison_client,type_operation.is.null");
     if (type === "ramassage") query = query.eq("type_operation", "ramassage_client");
     if (statut) query = query.eq("statut", statut);
-    if (entreprise) query = query.eq("company_context", entreprise);
+    const sessionCompanies = recordedCompaniesForUser(auth.user);
+    if (browserCompanyIsRejected(entreprise, sessionCompanies)) {
+      return NextResponse.json({ items: [], total: 0, page, limit });
+    }
+    if (sessionCompanies.length > 0) {
+      query = query.in("company_context", entreprise ? [entreprise] : sessionCompanies);
+    } else if (entreprise) {
+      query = query.eq("company_context", entreprise);
+    }
     if (dateDebut) query = query.gte("date_livraison", dateDebut);
     if (dateFin) query = query.lte("date_livraison", dateFin);
     if (client) query = query.ilike("client", `%${client}%`);

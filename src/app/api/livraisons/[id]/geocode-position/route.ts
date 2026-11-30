@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import { deliveryIdDenied, recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
 import { buildUpdateStamp } from "@/app/lib/livraisons/audit-stamp.server";
 
 type Body = { latitude?: unknown; longitude?: unknown };
@@ -45,6 +46,9 @@ export async function PATCH(
     }
 
     const supabase = createAdminSupabaseClient();
+    if (await deliveryIdDenied(supabase, livraisonId, recordedCompaniesForUser(user))) {
+      return NextResponse.json({ error: { message: "Livraison introuvable." } }, { status: 404 });
+    }
     const firstRes = await supabase
       .from("livraisons_planifiees")
       .update({ latitude: lat, longitude: lng, ...buildUpdateStamp(user) })

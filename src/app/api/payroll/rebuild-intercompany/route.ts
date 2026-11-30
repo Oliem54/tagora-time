@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminFinanceUser } from "@/app/lib/auth/admin-finance-api.server";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,10 +17,15 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = createAdminSupabaseClient();
-    const { data: deliveries, error: deliveriesError } = await supabase
+    const payrollCompanies = recordedCompaniesForUser(auth.user);
+    let deliveryQuery = supabase
       .from("livraisons_planifiees")
       .select("*")
       .eq("intercompany_billable", true);
+    if (payrollCompanies.length > 0) {
+      deliveryQuery = deliveryQuery.in("company_context", payrollCompanies);
+    }
+    const { data: deliveries, error: deliveriesError } = await deliveryQuery;
 
     if (deliveriesError) {
       throw deliveriesError;

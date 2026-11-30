@@ -44,6 +44,10 @@ export function getDocumentBadgeLabel(
 }
 
 export function extractStoragePathFromProofUrl(url: string, bucket: string) {
+  const storagePrefix = `storage://${bucket}/`;
+  if (url.startsWith(storagePrefix)) {
+    return decodeURIComponent(url.slice(storagePrefix.length));
+  }
   const marker = `/object/public/${bucket}/`;
   const idx = url.indexOf(marker);
   if (idx >= 0) {

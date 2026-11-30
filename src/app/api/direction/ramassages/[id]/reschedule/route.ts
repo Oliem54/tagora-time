@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireDirectionOrAdmin } from "@/app/api/direction/ramassages/_lib";
 import { buildUpdateStamp, getUserDisplayName } from "@/app/lib/livraisons/audit-stamp.server";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 
 export async function POST(
   req: NextRequest,
@@ -35,9 +37,17 @@ export async function POST(
 
     const existingRes = await supabase
       .from("livraisons_planifiees")
-      .select("commentaire_operationnel")
+      .select("commentaire_operationnel, company_context")
       .eq("id", pickupId)
       .maybeSingle();
+    const existingCompany = (existingRes.data as { company_context?: string | null } | null)?.company_context;
+    if (
+      existingRes.error
+      || !existingRes.data
+      || deliveryCompanyDenied(existingCompany, recordedCompaniesForUser(user))
+    ) {
+      return NextResponse.json({ error: "Ramassage introuvable." }, { status: 404 });
+    }
     const currentCommentaire =
       typeof existingRes.data?.commentaire_operationnel === "string"
         ? existingRes.data.commentaire_operationnel

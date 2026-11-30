@@ -207,7 +207,14 @@ export default function Page() {
     clearMessage();
 
     const results = await Promise.allSettled([
-      supabase.from("livraisons_planifiees").select("*").order("id", { ascending: false }),
+      fetch("/api/livraisons/session-rows?view=directory", {
+        cache: "no-store",
+        credentials: "same-origin",
+      }).then(async (response) => {
+        const body = (await response.json().catch(() => ({}))) as { rows?: Row[]; error?: string };
+        if (!response.ok) return { data: null, error: { message: body.error ?? "Lecture refusee." } };
+        return { data: body.rows ?? [], error: null };
+      }),
       supabase.from("dossiers").select("*").order("id", { ascending: false }),
       supabase.from("chauffeurs").select("*").order("id", { ascending: true }),
       supabase.from("vehicules").select("*").order("id", { ascending: true }),

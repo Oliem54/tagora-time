@@ -6,6 +6,8 @@ import {
   requireAdmin,
   requireDirectionOrAdmin,
 } from "@/app/api/direction/ramassages/_lib";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 
 type Row = Record<string, string | number | null | undefined>;
 
@@ -27,7 +29,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    const rows = (data ?? []) as Row[];
+    const sessionCompanies = recordedCompaniesForUser(auth.user);
+    const rows = ((data ?? []) as Row[]).filter(
+      (item) => !deliveryCompanyDenied(String(item.company_context ?? ""), sessionCompanies)
+    );
     const pending = rows.filter((item) => {
       const rawStatus = String(item.statut || "").toLowerCase();
       return !["livree", "ramassee", "ramasse"].includes(rawStatus);

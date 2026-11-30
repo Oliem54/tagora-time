@@ -4,6 +4,7 @@ import {
 } from "@/app/lib/account-requests.server";
 import { nexusHandoffEffectifsMutationResponse } from "@/app/api/direction/effectifs/effectifs-mutation-guard.server";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
 import {
   buildDirectionEffectifsPayload,
   mapCoverageWindowsFromDb,
@@ -267,12 +268,22 @@ export async function GET(req: NextRequest) {
     }
     const chauffeurRows = chauffeurFetch.rows as ChauffeurEffectifsRow[];
 
-    const deliveryRes = await supabase
+    const deliveryCompanies = recordedCompaniesForUser(user);
+    let deliveryQuery = supabase
       .from("livraisons_planifiees")
       .select("date_livraison")
       .gte("date_livraison", dateMin)
       .lte("date_livraison", dateMax)
       .limit(8000);
+    if (deliveryCompanies.length > 0) {
+      const narrowed = companyParam !== "all" && deliveryCompanies.includes(companyParam)
+        ? [companyParam]
+        : deliveryCompanies;
+      deliveryQuery = companyParam !== "all" && !deliveryCompanies.includes(companyParam)
+        ? deliveryQuery.in("company_context", ["__none__"])
+        : deliveryQuery.in("company_context", narrowed);
+    }
+    const deliveryRes = await deliveryQuery;
 
     const deliveryRows =
       deliveryRes.error || !deliveryRes.data

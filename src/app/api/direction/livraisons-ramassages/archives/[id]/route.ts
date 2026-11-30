@@ -8,6 +8,8 @@ import {
   requireDirectionOrAdminApi,
   toArchiveEntry,
 } from "@/app/api/direction/livraisons-ramassages/archives/_lib";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 
 export async function GET(
   req: NextRequest,
@@ -34,6 +36,9 @@ export async function GET(
     }
 
     const row = rowRes.data as ArchiveRow;
+    if (deliveryCompanyDenied(firstText(row, ["company_context"]), recordedCompaniesForUser(user))) {
+      return NextResponse.json({ error: "Dossier introuvable." }, { status: 404 });
+    }
     const type = operationType(row);
 
     const [dossiersRes, chauffeursRes, vehiculesRes, remorquesRes, proofsRes] =

@@ -3,6 +3,8 @@ import { dualWriteLivraisonDeliveryIncident } from "@/app/lib/app-alerts-dual-wr
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 import { buildUpdateStamp } from "@/app/lib/livraisons/audit-stamp.server";
 import {
   assertPaymentAllowsFinalization,
@@ -18,6 +20,7 @@ type LivraisonRow = {
   heure_depart_reelle: string | null;
   type_operation: string | null;
   payment_balance_due: number | string | null;
+  company_context: string | null;
 };
 
 type LivrerBody = {
@@ -122,7 +125,7 @@ export async function POST(
     const supabase = createAdminSupabaseClient();
     const { data: livraison, error: livraisonError } = await supabase
       .from("livraisons_planifiees")
-      .select("id, statut, heure_depart_reelle, type_operation, payment_balance_due")
+      .select("id, statut, heure_depart_reelle, type_operation, payment_balance_due, company_context")
       .eq("id", livraisonId)
       .maybeSingle<LivraisonRow>();
 
@@ -130,7 +133,7 @@ export async function POST(
       throw livraisonError;
     }
 
-    if (!livraison) {
+    if (!livraison || deliveryCompanyDenied(livraison.company_context, recordedCompaniesForUser(user))) {
       return NextResponse.json({ error: "Livraison introuvable." }, { status: 404 });
     }
 

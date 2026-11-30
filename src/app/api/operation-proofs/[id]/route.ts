@@ -7,6 +7,10 @@ import {
   extractStoragePathFromProofUrl,
 } from "@/app/lib/operation-proof-documents.shared";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import {
+  deliveryIdDenied,
+  recordedCompaniesForUser,
+} from "@/app/lib/livraisons/session-company-scope.server";
 
 const PHOTOS_BUCKET = "photos-dossiers";
 
@@ -74,6 +78,13 @@ export async function DELETE(
       && proof.module_source !== "ramassage"
     ) {
       return NextResponse.json({ error: "Opération non autorisée pour ce module." }, { status: 403 });
+    }
+    const sourceId = Number(proof.source_id);
+    if (
+      !Number.isFinite(sourceId)
+      || await deliveryIdDenied(supabase, sourceId, recordedCompaniesForUser(user))
+    ) {
+      return NextResponse.json({ error: "Document introuvable." }, { status: 404 });
     }
 
     if (

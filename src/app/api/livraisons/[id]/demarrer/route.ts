@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 import {
   buildDeliveryTrackingUrl,
   generateDeliveryTrackingToken,
@@ -66,7 +68,7 @@ export async function POST(
       throw livraisonError;
     }
 
-    if (!livraison) {
+    if (!livraison || deliveryCompanyDenied(livraison.company_context, recordedCompaniesForUser(user))) {
       return NextResponse.json({ error: "Livraison introuvable." }, { status: 404 });
     }
 

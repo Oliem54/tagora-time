@@ -74,21 +74,17 @@ export default function NewDossierPage() {
     const loadTimer = window.setTimeout(() => {
       void (async () => {
         setOperationsLoading(true);
-        const { data, error } = await supabase
-          .from("livraisons_planifiees")
-          .select(
-            "id, client, date_livraison, heure_prevue, vehicule, km_depart, km_arrivee, type_operation, statut"
-          )
-          .eq("type_operation", typeOperationFilter)
-          .in("statut", ["planifiee", "en_cours"])
-          .order("date_livraison", { ascending: false })
-          .order("heure_prevue", { ascending: false });
+        const response = await fetch(
+          `/api/livraisons/session-rows?view=open&operation=${encodeURIComponent(typeOperationFilter)}`,
+          { cache: "no-store", credentials: "same-origin" }
+        );
+        const body = (await response.json().catch(() => ({}))) as { rows?: typeof operations };
 
         if (!cancelled) {
-          if (error) {
+          if (!response.ok) {
             setOperations([]);
           } else {
-            setOperations((data as typeof operations) || []);
+            setOperations(body.rows ?? []);
           }
           setOperationsLoading(false);
         }

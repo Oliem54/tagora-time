@@ -390,12 +390,14 @@ export default function DirectionRamassagesPage() {
     setMessageType(null);
 
     const [ramassagesRes, dossiersRes, chauffeursRes] = await Promise.all([
-      supabase
-        .from("livraisons_planifiees")
-        .select("*")
-        .eq("type_operation", "ramassage_client")
-        .order("date_livraison", { ascending: true })
-        .order("heure_prevue", { ascending: true }),
+      fetch("/api/livraisons/session-rows?view=pickups", {
+        cache: "no-store",
+        credentials: "same-origin",
+      }).then(async (response) => {
+        const body = (await response.json().catch(() => ({}))) as { rows?: Row[]; error?: string };
+        if (!response.ok) return { data: null, error: { message: body.error ?? "Lecture refusee." } };
+        return { data: body.rows ?? [], error: null };
+      }),
       supabase.from("dossiers").select("id, nom, client").order("id", { ascending: false }),
       supabase.from("chauffeurs").select("*").order("id", { ascending: true }),
     ]);
@@ -696,7 +698,14 @@ export default function DirectionRamassagesPage() {
     else payload.statut = nextStatus;
     if (nextDate) payload.date_livraison = nextDate;
 
-    const { error } = await supabase.from("livraisons_planifiees").update(payload).eq("id", id);
+    const updateResponse = await fetch("/api/livraisons/session-rows", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "update", id, ...payload }),
+    });
+    const updateBody = (await updateResponse.json().catch(() => ({}))) as { error?: string };
+    const error = updateResponse.ok ? null : { message: updateBody.error ?? "Mise a jour refusee." };
 
     setSavingId(null);
     if (error) {
@@ -839,11 +848,15 @@ export default function DirectionRamassagesPage() {
       commentaire_operationnel: commentaireOperationnel,
     };
 
-    const { data, error } = await supabase
-      .from("livraisons_planifiees")
-      .insert([payload])
-      .select("id")
-      .single();
+    const createResponse = await fetch("/api/livraisons/session-rows", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "create", ...payload }),
+    });
+    const createBody = (await createResponse.json().catch(() => ({}))) as { id?: number; error?: string };
+    const data = createResponse.ok ? { id: createBody.id } : null;
+    const error = createResponse.ok ? null : { message: createBody.error ?? "Creation refusee." };
 
     setCreating(false);
 

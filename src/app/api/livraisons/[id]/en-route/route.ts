@@ -5,6 +5,8 @@ import { generateDeliveryTrackingToken } from "@/app/lib/delivery-tracking";
 import { assertCanTriggerEnRoute } from "@/app/lib/livraisons/livraison-access.server";
 import { notifyClientEnRoute } from "@/app/lib/livraisons/en-route-notify.server";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 
 type LivraisonRow = {
   id: number;
@@ -75,7 +77,7 @@ export async function POST(
       throw livraisonError;
     }
 
-    if (!livraison) {
+    if (!livraison || deliveryCompanyDenied(livraison.company_context, recordedCompaniesForUser(user))) {
       return NextResponse.json({ error: "Livraison introuvable." }, { status: 404 });
     }
 

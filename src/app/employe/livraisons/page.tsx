@@ -154,20 +154,17 @@ export default function EmployeLivraisonsPage() {
   }, [viewParam]);
 
   const chargerLivraisons = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("livraisons_planifiees")
-      .select("*")
-      .gte("date_livraison", dateDuJour)
-      .order("ordre_arret", { ascending: true })
-      .order("date_livraison", { ascending: true })
-      .order("id", { ascending: true });
-
-    if (error) {
-      setFeedback("Erreur chargement livraisons : " + error.message);
+    const response = await fetch(
+      `/api/livraisons/session-rows?view=upcoming&date=${encodeURIComponent(dateDuJour)}`,
+      { cache: "no-store", credentials: "same-origin" }
+    );
+    const body = (await response.json().catch(() => ({}))) as { rows?: Livraison[]; error?: string };
+    if (!response.ok) {
+      setFeedback("Erreur chargement livraisons : " + (body.error ?? "refus"));
       return;
     }
 
-    setLivraisons((data || []) as Livraison[]);
+    setLivraisons(body.rows ?? []);
   }, [dateDuJour]);
 
   useEffect(() => {

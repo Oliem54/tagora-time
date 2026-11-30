@@ -25,6 +25,7 @@ import {
   validatePaymentFormInput,
   withFinalizationConfirmation,
 } from "@/app/lib/livraisons/payment-embed";
+import { loadOperationProofs } from "@/app/components/livraisons/day-delivery/upload-operation-proof.client";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import { useMobileFieldChromeLock, useMobileViewport } from "@/app/hooks/useMobileFieldChromeLock";
@@ -788,20 +789,20 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
           setReturnAddressInput("Oliem Solutions, Quebec");
         }
       }
-      let opsQuery = supabase
-        .from("livraisons_planifiees")
-        .select("*")
-        .eq("date_livraison", dateIso);
-      if (operationMode === "ramassage") {
-        opsQuery = opsQuery.eq("type_operation", "ramassage_client");
-      } else {
-        opsQuery = opsQuery.or("type_operation.neq.ramassage_client,type_operation.is.null");
-      }
+      const dayParams = new URLSearchParams({
+        view: "day",
+        date: dateIso,
+        mode: operationMode === "ramassage" ? "ramassage" : "livraison",
+      });
       const [opsRes, chauffeursRes] = await Promise.all([
-        opsQuery
-          .order("ordre_arret", { ascending: true })
-          .order("heure_prevue", { ascending: true })
-          .order("id", { ascending: true }),
+        fetch(`/api/livraisons/session-rows?${dayParams.toString()}`, {
+          cache: "no-store",
+          credentials: "same-origin",
+        }).then(async (response) => {
+          const body = (await response.json().catch(() => ({}))) as { rows?: Row[]; error?: string };
+          if (!response.ok) return { data: null, error: { message: body.error ?? "Lecture refusee." } };
+          return { data: body.rows ?? [], error: null };
+        }),
         supabase
           .from("chauffeurs")
           .select(
@@ -1182,16 +1183,15 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
       return;
     }
     const moduleSource = moduleSourceFromStopType(selected.type);
-    const { data, error } = await supabase
-      .from("operation_proofs")
-      .select("type_preuve")
-      .eq("module_source", moduleSource)
-      .eq("source_id", String(selected.id));
-    if (error) {
+    const loaded = await loadOperationProofs({
+      moduleSource,
+      sourceId: selected.id,
+    });
+    if (!loaded.ok) {
       setSelectedProofTypes([]);
       return;
     }
-    setSelectedProofTypes((data ?? []) as ReceptionProofTypeRow[]);
+    setSelectedProofTypes(loaded.proofs as ReceptionProofTypeRow[]);
   }, [selected]);
 
   useEffect(() => {

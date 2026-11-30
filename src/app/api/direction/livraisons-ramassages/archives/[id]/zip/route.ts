@@ -13,6 +13,8 @@ import {
   requireDirectionOrAdminApi,
   safeFilenamePart,
 } from "@/app/api/direction/livraisons-ramassages/archives/_lib";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 
 async function downloadProofBinary(
   supabase: ReturnType<typeof requireDirectionOrAdminApi> extends Promise<infer T>
@@ -30,16 +32,6 @@ async function downloadProofBinary(
         const arrayBuffer = await storageRes.data.arrayBuffer();
         return new Uint8Array(arrayBuffer);
       }
-    }
-
-    try {
-      const response = await fetch(proof.url_fichier);
-      if (response.ok) {
-        const arrayBuffer = await response.arrayBuffer();
-        return new Uint8Array(arrayBuffer);
-      }
-    } catch {
-      // Keep processing other files.
     }
   }
   return null;
@@ -81,6 +73,9 @@ export async function GET(
     }
 
     const row = rowRes.data as ArchiveRow;
+    if (deliveryCompanyDenied(firstText(row, ["company_context"]), recordedCompaniesForUser(user))) {
+      return NextResponse.json({ error: "Dossier introuvable." }, { status: 404 });
+    }
     const type = operationType(row);
 
     const [dossierRes, proofsRes] = await Promise.all([
