@@ -2506,6 +2506,17 @@ select {
   color: var(--horora-color-tagora-base, #182643);
 }
 
+.ui-page-header-eyebrow-premium-2027,
+.ui-page-header-premium-2027 .ui-page-header-eyebrow {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: var(--horora-color-secondary, #4174ba);
+}
+
 .ui-page-header-premium-2027 .ui-page-header-subtitle {
   color: var(--horora-color-secondary, #4174ba);
   white-space: normal;

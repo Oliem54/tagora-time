@@ -84,7 +84,7 @@ export default function DirectionCommissionsPage() {
     );
   }, [books]);
 
-  if (accessLoading || (!errorMessage && !canUseCommissions && !!user) || (canUseCommissions && loading)) {
+  if (accessLoading || (canUseCommissions && loading)) {
     return (
       <TagoraLoadingScreen isLoading message="Chargement des livres de ventes autorisés..." fullScreen />
     );
@@ -114,6 +114,7 @@ export default function DirectionCommissionsPage() {
   return (
     <main className="page-container direction-sales-books-page">
       <AuthenticatedPageHeader
+        eyebrow="Commissions"
         title="Livres de ventes autorisés"
         subtitle="Consultez les livres de ventes qui vous sont partagés."
       />

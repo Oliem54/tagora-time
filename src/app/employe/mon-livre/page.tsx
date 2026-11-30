@@ -28,7 +28,7 @@ import {
   objectiveStatusTone,
   type ObjectiveStatus,
 } from "@/app/lib/commissions/commissions.shared";
-import { supabase } from "@/app/lib/supabase/client";
+import { commissionsFetch } from "@/app/lib/commissions/commissions-api.client";
 
 const PROFILE_NOT_LINKED_MESSAGE = "Aucun profil employé lié à ce compte.";
 
@@ -96,18 +96,23 @@ function getObjectiveProgress(objective: EmployeeSalesBookObjective) {
   return Math.min(100, Math.round((objective.achieved_sales_count / target) * 100));
 }
 
+function formatUnitCount(value: number) {
+  const units = Math.trunc(Number.isFinite(value) ? value : 0);
+  return `${units} unité${units === 1 ? "" : "s"}`;
+}
+
 function formatTarget(objective: EmployeeSalesBookObjective) {
   if (objective.target_type === "amount") {
     return formatCad(objective.target_amount ?? 0);
   }
-  return `${objective.target_sales_count ?? 0} vente(s)`;
+  return formatUnitCount(objective.target_sales_count ?? 0);
 }
 
 function formatAchieved(objective: EmployeeSalesBookObjective) {
   if (objective.target_type === "amount") {
     return formatCad(objective.achieved_amount ?? 0);
   }
-  return `${objective.achieved_sales_count ?? 0} vente(s)`;
+  return formatUnitCount(objective.achieved_sales_count ?? 0);
 }
 
 function sharedBooksHref(role: AppRole | null) {
@@ -138,20 +143,7 @@ export default function EmployeMonLivrePage() {
     setErrorMessage("");
 
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      if (!token) {
-        setErrorMessage("Session expirée. Veuillez vous reconnecter.");
-        setObjectives([]);
-        setLoading(false);
-        return;
-      }
-
-      const response = await fetch("/api/employe/sales-book", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await commissionsFetch("/api/employe/sales-book");
       const payload = (await response.json().catch(() => ({}))) as SalesBookPayload;
 
       if (response.status === 401) {
@@ -247,6 +239,7 @@ export default function EmployeMonLivrePage() {
     return (
       <main className="page-container employe-sales-book-page">
         <AuthenticatedPageHeader
+          eyebrow="Commissions"
           title="Mon livre de ventes"
           subtitle="Espace réservé aux comptes employé."
         />
@@ -276,6 +269,7 @@ export default function EmployeMonLivrePage() {
     return (
       <main className="page-container employe-sales-book-page">
         <AuthenticatedPageHeader
+          eyebrow="Commissions"
           title="Mon livre de ventes"
           subtitle="Vos objectifs et commissions personnelles, en lecture seule."
         />
@@ -291,6 +285,7 @@ export default function EmployeMonLivrePage() {
     return (
       <main className="page-container employe-sales-book-page">
         <AuthenticatedPageHeader
+          eyebrow="Commissions"
           title="Mon livre de ventes"
           subtitle="Vos objectifs et commissions personnelles, en lecture seule."
         />
@@ -308,6 +303,7 @@ export default function EmployeMonLivrePage() {
   return (
     <main className="page-container employe-sales-book-page">
       <AuthenticatedPageHeader
+        eyebrow="Commissions"
         title="Mon livre de ventes"
         subtitle="Vos objectifs et commissions personnelles, en lecture seule."
       />

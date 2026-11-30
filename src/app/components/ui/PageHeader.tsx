@@ -39,7 +39,7 @@ export default function PageHeader({
   compact = false,
 }: PageHeaderProps) {
   const isPremiumHeader = className?.includes("ui-page-header-premium-2027");
-  const showEyebrow = Boolean(eyebrow) && !isPremiumHeader;
+  const showEyebrow = Boolean(eyebrow);
   const showSubtitle = Boolean(subtitle);
   const hasCopy = Boolean(showEyebrow || title || showSubtitle || navigation);
 
@@ -67,7 +67,16 @@ export default function PageHeader({
 
       {hasCopy ? (
         <div className="ui-page-header-copy">
-          {showEyebrow ? <p className="ui-page-header-eyebrow">{eyebrow}</p> : null}
+          {showEyebrow ? (
+            <p
+              className={cn(
+                "ui-page-header-eyebrow",
+                isPremiumHeader && "ui-page-header-eyebrow-premium-2027"
+              )}
+            >
+              {eyebrow}
+            </p>
+          ) : null}
           {title ? (
             <h1
               className={cn(

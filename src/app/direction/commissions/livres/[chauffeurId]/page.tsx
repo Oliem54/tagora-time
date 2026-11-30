@@ -105,11 +105,7 @@ export default function DirectionSalesBookDetailPage({
     );
   }, [objectives]);
 
-  if (
-    accessLoading ||
-    (!errorMessage && !forbidden && !canUseCommissions && !!user) ||
-    (canUseCommissions && loading)
-  ) {
+  if (accessLoading || (canUseCommissions && (loading || !chauffeurIdParam))) {
     return <TagoraLoadingScreen isLoading message="Chargement du livre autorisé..." fullScreen />;
   }
 
@@ -160,6 +156,7 @@ export default function DirectionSalesBookDetailPage({
       </div>
 
       <AuthenticatedPageHeader
+        eyebrow="Commissions"
         title={chauffeurLabel || "Livre autorisé"}
         subtitle="Détail opérationnel sans montants confidentiels."
       />
@@ -234,7 +231,11 @@ export default function DirectionSalesBookDetailPage({
                     <td>
                       {row.period_start} - {row.period_end}
                     </td>
-                    <td>{row.target_type === "sales_count" ? "Volume" : "Objectif qualitatif"}</td>
+                    <td>
+                      {row.target_type === "sales_count"
+                        ? "Nombre d'unités vendues"
+                        : "Montant de ventes"}
+                    </td>
                     <td>
                       {row.target_type === "sales_count" && row.target_sales_count != null
                         ? `${row.target_sales_count} ${ACHIEVED_UNITS_LABEL}`

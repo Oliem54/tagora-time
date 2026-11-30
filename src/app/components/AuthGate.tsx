@@ -11,6 +11,7 @@ import {
   getHomePathForRole,
   getLoginPathForRole,
 } from "@/app/lib/auth/roles";
+import { hororaPortalRoleAllows } from "@/app/lib/auth/horora-role-model.shared";
 import { appRoleMatchesArea } from "@/app/lib/auth/organization-role-mapping.shared";
 import {
   fetchSessionAuthorizationContext,
@@ -104,7 +105,10 @@ export default function AuthGate({
       }
 
       const requiredPermission = getRequiredPermissionForPath(pathname);
-      if (requiredPermission === "admin_finance") {
+      if (
+        requiredPermission === "admin_finance" &&
+        !hororaPortalRoleAllows(role, "admin_finance")
+      ) {
         setMissingPermission(requiredPermission);
         router.replace(getHomePathForRole(role));
         return;
