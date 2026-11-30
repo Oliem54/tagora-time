@@ -2611,10 +2611,12 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
               >
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
                   <div style={{ display: "grid", gap: 2, minWidth: 0 }}>
-                    <strong style={{ fontSize: 13 }}>#0 DEPOT OLIEM</strong>
+                    <strong style={{ fontSize: 13 }}>
+                      #0 {origin?.label?.trim() || "Depot non configure"}
+                    </strong>
                     <span className="ui-text-muted" style={{ fontSize: 12 }}>Point de depart</span>
                     <span className="ui-text-muted" style={{ fontSize: 12, overflowWrap: "anywhere" }}>
-                      {origin?.label ?? "Oliem Solutions"}
+                      {origin?.label?.trim() || "Aucun depot configure pour cette entreprise"}
                     </span>
                   </div>
                   <StatusBadge label="DEPART" tone="success" />
@@ -2685,7 +2687,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
                     <strong style={{ fontSize: 13 }}>#{orderedStopIds.length + 1} RETOUR</strong>
                     <span className="ui-text-muted" style={{ fontSize: 12 }}>Point de retour</span>
                     <span className="ui-text-muted" style={{ fontSize: 12, overflowWrap: "anywhere" }}>
-                      {returnOrigin?.label ?? origin?.label ?? "Oliem Solutions"}
+                      {returnOrigin?.label?.trim() || origin?.label?.trim() || "Aucun depot configure pour cette entreprise"}
                     </span>
                   </div>
                   <StatusBadge label="RETOUR" tone="warning" />
@@ -2708,7 +2710,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
                   className="tagora-input"
                   value={originAddressInput}
                   onChange={(event) => setOriginAddressInput(event.target.value)}
-                  placeholder="Adresse de depart (ex: Oliem Solutions, Quebec)"
+                  placeholder="Adresse du depot configure"
                 />
               </label>
               <button

@@ -526,8 +526,15 @@ export function localE2eChauffeurOptions(companies: readonly string[]) {
   return options.filter((item) => !deliveryCompanyDenied(item.company, companies));
 }
 
+const CHAUFFEUR_COMPANY: Record<number, string> = {
+  [LOCAL_E2E_CHAUFFEUR_ID]: LOCAL_E2E_COMPANY_NORD,
+  [LOCAL_E2E_OTHER_CHAUFFEUR_ID]: LOCAL_E2E_COMPANY_SUD,
+};
+
 export function localE2eBookGrant(identity: LocalE2eIdentity, chauffeurId: number) {
-  if (identity.persona === "admin") return true;
+  const company = CHAUFFEUR_COMPANY[chauffeurId];
+  if (!company || !identity.companies.includes(company)) return false;
+  if (identity.role === "admin") return true;
   if (identity.persona === "direction") return chauffeurId === LOCAL_E2E_CHAUFFEUR_ID;
   return false;
 }

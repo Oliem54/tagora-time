@@ -4,6 +4,7 @@ import { LOCAL_E2E_DAY, LOCAL_E2E_PERSONAS } from "@/app/lib/auth/horora-local-e
 
 const LINKS: Record<(typeof LOCAL_E2E_PERSONAS)[number], { href: string; label: string }[]> = {
   admin: [{ href: "/admin/commissions", label: "Commissions administration" }],
+  admin_limite: [{ href: "/admin/commissions", label: "Commissions administration limitees" }],
   direction: [
     { href: "/direction/commissions", label: "Livres de commissions" },
     { href: `/direction/livraisons/jour?date=${LOCAL_E2E_DAY}`, label: "Journee de livraison" },

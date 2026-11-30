@@ -18,6 +18,7 @@ export const LOCAL_E2E_DAY = "2026-11-29" as const;
 
 export const LOCAL_E2E_PERSONAS = [
   "admin",
+  "admin_limite",
   "direction",
   "livreur",
   "sans_livraison",
@@ -46,6 +47,17 @@ const IDENTITIES: Record<LocalE2ePersona, LocalE2eIdentity> = {
     displayName: "Admin Fictif",
     permissions: ["terrain", "livraisons", "commissions"],
     companies: [LOCAL_E2E_COMPANY_NORD, LOCAL_E2E_COMPANY_SUD],
+    company: LOCAL_E2E_COMPANY_NORD,
+    chauffeurId: null,
+  },
+  admin_limite: {
+    persona: "admin_limite",
+    userId: "00000000-0000-4000-8000-0000000000b5",
+    role: "admin",
+    email: "admin.limite@horora.invalid",
+    displayName: "Admin Limite Fictif",
+    permissions: ["terrain", "livraisons", "commissions"],
+    companies: [LOCAL_E2E_COMPANY_NORD],
     company: LOCAL_E2E_COMPANY_NORD,
     chauffeurId: null,
   },
