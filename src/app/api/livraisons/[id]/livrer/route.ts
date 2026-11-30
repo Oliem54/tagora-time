@@ -13,6 +13,7 @@ import {
 } from "@/app/lib/livraisons/livraison-payment.server";
 import { assertReceptionProofsForCompletion } from "@/app/lib/livraisons/reception-proofs.server";
 import { moduleSourceFromTypeOperation } from "@/app/lib/livraisons/reception-proofs.shared";
+import { localE2eRefuseExternalWrite } from "@/app/lib/auth/local-e2e-respond.server";
 
 type LivraisonRow = {
   id: number;
@@ -68,6 +69,8 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const blocked = localE2eRefuseExternalWrite(req);
+  if (blocked) return blocked;
   try {
     const { user, role } = await getAuthenticatedRequestUser(req);
 

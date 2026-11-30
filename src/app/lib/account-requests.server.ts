@@ -27,6 +27,10 @@ import {
   readHororaLocalFixtureTerrainPermissions,
 } from "@/app/lib/auth/horora-local-nexus-fixture";
 import {
+  HORORA_LOCAL_E2E_PERSONA_COOKIE,
+  localE2eIdentityFromRequest,
+} from "@/app/lib/auth/horora-local-e2e-persona.shared";
+import {
   assessClientScope,
   resolveCompanyInOrganization,
   type CompanyDirectoryRow,
@@ -259,21 +263,35 @@ function localFixtureMembershipRole(role: "employe" | "direction" | "admin") {
   return role;
 }
 
-function localFixtureRequestUser(hostname: string) {
-  const role = readHororaLocalFixtureRole(process.env[HORORA_LOCAL_FIXTURE_ROLE_ENV]);
-  const permissions = readHororaLocalFixtureTerrainPermissions({
-    nodeEnv: process.env.NODE_ENV,
-    vercelEnv: process.env.VERCEL_ENV,
+function localFixtureRequestUser(req: NextRequest) {
+  const hostname = req.nextUrl.hostname;
+  const persona = localE2eIdentityFromRequest({
     hostname,
-    flag: process.env[HORORA_LOCAL_NEXUS_FIXTURE_ENV],
-    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    cookie: req.cookies.get(HORORA_LOCAL_E2E_PERSONA_COOKIE)?.value,
   });
+  const role = persona?.role ?? readHororaLocalFixtureRole(process.env[HORORA_LOCAL_FIXTURE_ROLE_ENV]);
+  const permissions = persona
+    ? persona.permissions
+    : readHororaLocalFixtureTerrainPermissions({
+        nodeEnv: process.env.NODE_ENV,
+        vercelEnv: process.env.VERCEL_ENV,
+        hostname,
+        flag: process.env[HORORA_LOCAL_NEXUS_FIXTURE_ENV],
+        supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      });
   const user = {
-    id: HORORA_LOCAL_FIXTURE_USER_ID,
+    id: persona?.userId ?? HORORA_LOCAL_FIXTURE_USER_ID,
     aud: "authenticated",
     role: "authenticated",
-    email: "local-fixture@horora.invalid",
-    app_metadata: { role, permissions: [...permissions] },
+    email: persona?.email ?? "local-fixture@horora.invalid",
+    app_metadata: persona
+      ? {
+          role,
+          permissions: [...permissions],
+          allowed_companies: [...persona.companies],
+          company: persona.company,
+        }
+      : { role, permissions: [...permissions] },
     user_metadata: {},
     created_at: "2026-01-01T00:00:00.000Z",
   } as User;
@@ -294,7 +312,7 @@ export async function getAuthenticatedRequestUser(req: NextRequest) {
   const brokeredCookie = req.cookies.get(NEXUS_BROKERED_SESSION_COOKIE_NAME)?.value ?? null;
   if (!brokeredCookie) {
     if (isProcessLocalNexusFixtureEnabled(req.nextUrl.hostname)) {
-      return localFixtureRequestUser(req.nextUrl.hostname);
+      return localFixtureRequestUser(req);
     }
     return unauthenticatedRequestUser("none");
   }
@@ -306,7 +324,7 @@ export async function getAuthenticatedRequestUser(req: NextRequest) {
   });
   if (!resolved.ok) {
     if (isProcessLocalNexusFixtureEnabled(req.nextUrl.hostname)) {
-      return localFixtureRequestUser(req.nextUrl.hostname);
+      return localFixtureRequestUser(req);
     }
     return unauthenticatedRequestUser("cookie");
   }

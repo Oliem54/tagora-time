@@ -15,8 +15,11 @@ import {
   todayIsoLocal,
   type CommissionsSummary,
 } from "@/app/lib/commissions/commissions.shared";
+import { localE2eCommissionSummary } from "@/app/lib/auth/local-e2e-respond.server";
 
 export async function GET(req: NextRequest) {
+  const local = await localE2eCommissionSummary(req);
+  if (local) return local;
   try {
     const auth = await requireCommissionsAccess(req);
     if (!auth.ok) return auth.response;

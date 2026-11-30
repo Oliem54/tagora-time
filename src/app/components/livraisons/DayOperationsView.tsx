@@ -28,6 +28,10 @@ import {
 import { loadOperationProofs } from "@/app/components/livraisons/day-delivery/upload-operation-proof.client";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import {
+  LOCAL_E2E_CHAUFFEUR_ID,
+  LOCAL_E2E_LIVREUR_USER_ID,
+} from "@/app/lib/auth/horora-local-e2e-persona.shared";
 import { useMobileFieldChromeLock, useMobileViewport } from "@/app/hooks/useMobileFieldChromeLock";
 import DayOpsMobileFieldDock from "@/app/components/livraisons/day-delivery/DayOpsMobileFieldDock";
 import { getOperationCoordinates } from "@/app/lib/livraisons/coordinates";
@@ -618,7 +622,8 @@ async function geocodeAddress(address: string): Promise<GeocodedPoint | null> {
 export default function DayOperationsView({ area, operationMode = "livraison" }: Props) {
   const modeCopy = getDayOpsCopy(area, operationMode);
   const searchParams = useSearchParams();
-  const { user, role, loading: accessLoading, hasPermission, companyAccess } = useCurrentAccess();
+  const { user, role, loading: accessLoading, hasPermission, companyAccess, fixturePersona } =
+    useCurrentAccess();
   const allowedDeliveryCompanyKey = companyAccess.allowedCompanies.join("|");
   const allowedDeliveryCompanies = useMemo(
     () => plannedDeliveryCompanies(allowedDeliveryCompanyKey.split("|").filter(Boolean)),
@@ -774,17 +779,32 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
         return;
       }
       setLoading(true);
-      let originQuery = supabase
-        .from("gps_bases")
-        .select("nom, latitude, longitude, company_context, compagnie, type_base")
-        .or(gpsBaseLookupOr(allowedDeliveryCompanies));
-      if (allowedDeliveryCompanies.length === 1) {
+      if (fixturePersona) {
+        const nextOrigin = {
+          label: "Depot fictif",
+          latitude: 45.508,
+          longitude: -73.554,
+        };
+        setOrigin(nextOrigin);
+        setReturnOrigin(nextOrigin);
+        setOriginAddressInput(nextOrigin.label);
+        setReturnAddressInput(nextOrigin.label);
+      }
+      let originQuery = fixturePersona
+        ? null
+        : supabase
+            .from("gps_bases")
+            .select("nom, latitude, longitude, company_context, compagnie, type_base")
+            .or(gpsBaseLookupOr(allowedDeliveryCompanies));
+      if (originQuery && allowedDeliveryCompanies.length === 1) {
         originQuery = originQuery.eq("company_context", allowedDeliveryCompanies[0]);
-      } else if (allowedDeliveryCompanies.length > 1) {
+      } else if (originQuery && allowedDeliveryCompanies.length > 1) {
         originQuery = originQuery.in("company_context", allowedDeliveryCompanies);
       }
-      const { data: originData } = await originQuery.limit(1).maybeSingle();
-      if (originData?.latitude && originData?.longitude) {
+      const { data: originData } = originQuery
+        ? await originQuery.limit(1).maybeSingle()
+        : { data: null };
+      if (!fixturePersona && originData?.latitude && originData?.longitude) {
         const nextOrigin = {
           label: String(originData.nom || "Dépôt"),
           latitude: Number(originData.latitude),
@@ -794,7 +814,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
         setReturnOrigin(nextOrigin);
         setOriginAddressInput(nextOrigin.label);
         setReturnAddressInput(nextOrigin.label);
-      } else if (canUseNamedOriginFallback(allowedDeliveryCompanies)) {
+      } else if (!fixturePersona && canUseNamedOriginFallback(allowedDeliveryCompanies)) {
         const fallback = await geocodeAddress("Oliem Solutions, Quebec");
         if (fallback) {
           const nextOrigin = { label: "Oliem Solutions", ...fallback };
@@ -818,12 +838,25 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
           if (!response.ok) return { data: null, error: { message: body.error ?? "Lecture refusee." } };
           return { data: body.rows ?? [], error: null };
         }),
-        supabase
-          .from("chauffeurs")
-          .select(
-            "id, nom, prenom, nom_complet, courriel, actif, fonctions, can_deliver, auth_user_id"
-          )
-          .order("id", { ascending: true }),
+        fixturePersona
+          ? Promise.resolve({
+              data: [
+                {
+                  id: LOCAL_E2E_CHAUFFEUR_ID,
+                  nom_complet: "Livreur Fictif",
+                  actif: true,
+                  can_deliver: true,
+                  auth_user_id: LOCAL_E2E_LIVREUR_USER_ID,
+                },
+              ],
+              error: null,
+            })
+          : supabase
+              .from("chauffeurs")
+              .select(
+                "id, nom, prenom, nom_complet, courriel, actif, fonctions, can_deliver, auth_user_id"
+              )
+              .order("id", { ascending: true }),
       ]);
       const { data, error } = opsRes;
       if (!chauffeursRes.error) {
@@ -878,7 +911,15 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
 
     if (accessLoading) return;
     void loadDayRows();
-  }, [accessLoading, allowedDeliveryCompanies, canUseLivraisons, dateIso, operationMode, user]);
+  }, [
+    accessLoading,
+    allowedDeliveryCompanies,
+    canUseLivraisons,
+    dateIso,
+    fixturePersona,
+    operationMode,
+    user,
+  ]);
 
   const filteredRows = useMemo(() => {
     if (operationMode === "ramassage") {

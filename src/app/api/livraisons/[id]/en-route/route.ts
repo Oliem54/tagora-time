@@ -7,6 +7,7 @@ import { notifyClientEnRoute } from "@/app/lib/livraisons/en-route-notify.server
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
 import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
+import { localE2eEnRoute } from "@/app/lib/auth/local-e2e-respond.server";
 
 type LivraisonRow = {
   id: number;
@@ -25,6 +26,9 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
+  const local = await localE2eEnRoute(req, Number(id));
+  if (local) return local;
   try {
     const { user, role } = await getAuthenticatedRequestUser(req);
 
@@ -36,7 +40,6 @@ export async function POST(
       return NextResponse.json({ error: "Acces refuse." }, { status: 403 });
     }
 
-    const { id } = await params;
     const body = (await req.json().catch(() => ({}))) as {
       kmDepart?: unknown;
       estimatedArrival?: unknown;

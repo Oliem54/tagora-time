@@ -87,7 +87,7 @@ function achievedLabel(objective: SalesObjectiveRow) {
 }
 
 export default function AdminCommissionsPageClient() {
-  const { user, loading: accessLoading } = useCurrentAccess();
+  const { user, loading: accessLoading, fixturePersona } = useCurrentAccess();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -111,10 +111,12 @@ export default function AdminCommissionsPageClient() {
       commissionsFetch("/api/direction/commissions/summary"),
       commissionsFetch("/api/direction/commissions/objectives"),
       commissionsFetch("/api/direction/commissions/entries"),
-      supabase
-        .from("chauffeurs")
-        .select("id, nom, prenom, nom_complet, actif")
-        .order("nom", { ascending: true }),
+      fixturePersona
+        ? commissionsFetch("/api/local-e2e/chauffeurs")
+        : supabase
+            .from("chauffeurs")
+            .select("id, nom, prenom, nom_complet, actif")
+            .order("nom", { ascending: true }),
     ]);
 
     const summaryJson = (await summaryRes.json().catch(() => ({}))) as {
@@ -147,9 +149,15 @@ export default function AdminCommissionsPageClient() {
       setEntries(Array.isArray(entriesJson.entries) ? entriesJson.entries : []);
     }
 
-    if (!chauffeursRes.error) {
+    if (fixturePersona) {
+      const fixtureJson = (await (chauffeursRes as Response).json().catch(() => ({}))) as {
+        chauffeurs?: ChauffeurOption[];
+      };
+      setChauffeurs(Array.isArray(fixtureJson.chauffeurs) ? fixtureJson.chauffeurs : []);
+    } else if (!(chauffeursRes as { error?: unknown }).error) {
+      const rows = (chauffeursRes as { data?: unknown[] }).data ?? [];
       setChauffeurs(
-        (chauffeursRes.data ?? [])
+        rows
           .map((row) => {
             const record = row as Record<string, unknown>;
             const id = Number(record.id);
@@ -167,7 +175,7 @@ export default function AdminCommissionsPageClient() {
     }
 
     setLoading(false);
-  }, []);
+  }, [fixturePersona]);
 
   useEffect(() => {
     if (accessLoading || !user) return;

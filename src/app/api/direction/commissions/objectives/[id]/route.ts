@@ -18,6 +18,7 @@ import {
 import { hasAdminFinanceAccess } from "@/app/lib/auth/admin-finance";
 import { loadDirectionGrantedOperationalObjectives } from "@/app/lib/commissions/sales-book-grants.server";
 import { loadSaleLedgerContext, objectiveHasSaleLines } from "@/app/lib/commissions/sales-ledger.server";
+import { localE2eRefuseExternalWrite } from "@/app/lib/auth/local-e2e-respond.server";
 
 function asText(value: unknown) {
   if (typeof value !== "string") return null;
@@ -130,6 +131,8 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const blocked = localE2eRefuseExternalWrite(req);
+  if (blocked) return blocked;
   try {
     const auth = await requireAdminFinanceCommissionsAccess(req);
     if (!auth.ok) return auth.response;
@@ -247,6 +250,8 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const blocked = localE2eRefuseExternalWrite(req);
+  if (blocked) return blocked;
   try {
     const auth = await requireAdminFinanceCommissionsAccess(req);
     if (!auth.ok) return auth.response;

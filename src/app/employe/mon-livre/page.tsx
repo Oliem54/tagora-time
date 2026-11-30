@@ -188,9 +188,6 @@ export default function EmployeMonLivrePage() {
   }, [accessLoading, user, role, loadSalesBook]);
 
   const summary = useMemo(() => {
-    const activeObjectives = objectives.filter(
-      (row) => row.status === "active" || row.status === "partially_achieved"
-    );
     const progressValues = objectives
       .filter((row) => row.status !== "cancelled" && row.status !== "draft")
       .map(getObjectiveProgress);
@@ -213,7 +210,7 @@ export default function EmployeMonLivrePage() {
       },
       {
         totalObjectives: 0,
-        activeObjectives: activeObjectives.length,
+        activeObjectives: 0,
         averageProgress,
         totalCalculated: 0,
         entriesPending: 0,

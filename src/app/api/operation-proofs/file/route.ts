@@ -5,6 +5,7 @@ import { extractStoragePathFromProofUrl } from "@/app/lib/operation-proof-docume
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
 import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
+import { localE2eProofs, localE2eProofUpload } from "@/app/lib/auth/local-e2e-respond.server";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +66,8 @@ function clientProofUrl(id: string, storedUrl: string) {
 }
 
 export async function GET(req: NextRequest) {
+  const local = await localE2eProofs(req);
+  if (local) return local;
   const proofId = req.nextUrl.searchParams.get("proofId")?.trim() ?? "";
   const moduleSource = req.nextUrl.searchParams.get("moduleSource")?.trim() ?? "";
   const sourceId = req.nextUrl.searchParams.get("sourceId")?.trim() ?? "";
@@ -145,6 +148,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const local = await localE2eProofUpload(req);
+  if (local) return local;
   const { user } = await getAuthenticatedRequestUser(req);
   if (!user) {
     return NextResponse.json({ error: "Authentification requise." }, { status: 401 });

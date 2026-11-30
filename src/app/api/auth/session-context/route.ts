@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { selectVerifiedEmployeeCompany } from "@/app/lib/account-requests.shared";
 import { HORORA_LOCAL_FIXTURE_SESSION_SOURCE } from "@/app/lib/auth/horora-local-nexus-fixture";
+import {
+  HORORA_LOCAL_E2E_PERSONA_COOKIE,
+  localE2eIdentityFromRequest,
+} from "@/app/lib/auth/horora-local-e2e-persona.shared";
 import { readReliableHororaSessionDisplay } from "@/app/lib/auth/horora-session-display.shared";
 import { getEmployeeByAuthUserId } from "@/app/lib/horodateur-v1/repository";
 
@@ -66,10 +70,16 @@ export async function GET(req: NextRequest) {
     }
 
     const display = readReliableHororaSessionDisplay(user);
-    const company = await readVerifiedSessionCompany(
-      user.id,
-      authenticated.organizationId
-    );
+    const persona =
+      sessionSource === HORORA_LOCAL_FIXTURE_SESSION_SOURCE
+        ? localE2eIdentityFromRequest({
+            hostname: req.nextUrl.hostname,
+            cookie: req.cookies.get(HORORA_LOCAL_E2E_PERSONA_COOKIE)?.value,
+          })
+        : null;
+    const company = persona
+      ? persona.company
+      : await readVerifiedSessionCompany(user.id, authenticated.organizationId);
 
     if (sessionSource === HORORA_LOCAL_FIXTURE_SESSION_SOURCE) {
       return NextResponse.json({
@@ -83,9 +93,12 @@ export async function GET(req: NextRequest) {
         membershipId: authenticated.membershipId,
         membershipRole: authenticated.membershipRole,
         source: "local_nexus_fixture",
-        displayName: display.displayName,
-        email: display.email,
+        displayName: persona?.displayName ?? display.displayName,
+        email: persona?.email ?? display.email,
         company,
+        fixturePersona: persona?.persona ?? null,
+        fixturePermissions: persona ? [...persona.permissions] : null,
+        fixtureCompanies: persona ? [...persona.companies] : null,
       });
     }
 

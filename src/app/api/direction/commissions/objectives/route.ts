@@ -17,6 +17,10 @@ import {
 } from "@/app/api/direction/commissions/_lib";
 import { hasAdminFinanceAccess } from "@/app/lib/auth/admin-finance";
 import { loadDirectionGrantedOperationalObjectives } from "@/app/lib/commissions/sales-book-grants.server";
+import {
+  localE2eCommissionObjectives,
+  localE2eRefuseExternalWrite,
+} from "@/app/lib/auth/local-e2e-respond.server";
 
 function asText(value: unknown) {
   if (typeof value !== "string") return null;
@@ -47,6 +51,8 @@ function parseRuleInput(raw: Record<string, unknown>) {
 }
 
 export async function GET(req: NextRequest) {
+  const local = await localE2eCommissionObjectives(req);
+  if (local) return local;
   try {
     const auth = await requireCommissionsAccess(req);
     if (!auth.ok) return auth.response;
@@ -99,6 +105,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const blocked = localE2eRefuseExternalWrite(req);
+  if (blocked) return blocked;
   try {
     const auth = await requireAdminFinanceCommissionsAccess(req);
     if (!auth.ok) return auth.response;

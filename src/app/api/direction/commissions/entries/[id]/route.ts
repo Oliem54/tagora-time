@@ -4,11 +4,14 @@ import {
   mapEntryRow,
   requireAdminFinanceCommissionsAccess,
 } from "@/app/api/direction/commissions/_lib";
+import { localE2eRefuseExternalWrite } from "@/app/lib/auth/local-e2e-respond.server";
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const blocked = localE2eRefuseExternalWrite(req);
+  if (blocked) return blocked;
   try {
     const auth = await requireAdminFinanceCommissionsAccess(req);
     if (!auth.ok) return auth.response;

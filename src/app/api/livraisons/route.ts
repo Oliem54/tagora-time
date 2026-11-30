@@ -7,6 +7,7 @@ import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scop
 import { buildCreateStamp } from "@/app/lib/livraisons/audit-stamp.server";
 import { DEFAULT_RAMASSAGE_PICKUP_ADDRESS } from "@/app/lib/livraisons/ramassage-defaults.server";
 import { geocodeInCanada } from "@/app/lib/geocode-nominatim.server";
+import { localE2eRefuseExternalWrite } from "@/app/lib/auth/local-e2e-respond.server";
 
 type LivraisonCreatePayload = {
   dossier_id?: unknown;
@@ -113,6 +114,8 @@ function pickInsertPayload(raw: Record<string, unknown>): Record<string, unknown
  * created_at et updated_at a partir de l'utilisateur authentifie.
  */
 export async function POST(req: NextRequest) {
+  const blocked = localE2eRefuseExternalWrite(req);
+  if (blocked) return blocked;
   try {
     const { user, role } = await getAuthenticatedRequestUser(req);
 

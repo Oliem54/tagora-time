@@ -4,10 +4,13 @@ import {
   loadActiveGrantOwnerChauffeurIds,
   loadDirectionGrantedOperationalObjectives,
 } from "@/app/lib/commissions/sales-book-grants.server";
+import { localE2eSalesBooks } from "@/app/lib/auth/local-e2e-respond.server";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const local = await localE2eSalesBooks(req);
+  if (local) return local;
   try {
     const auth = await requireCommissionsAccess(req);
     if (!auth.ok) return auth.response;

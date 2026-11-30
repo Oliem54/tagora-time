@@ -30,6 +30,8 @@ import { devInfo } from "@/app/lib/logger";
 import {
   buildUserCompanyAccess,
   buildVerifiedOrganizationCompanyAccess,
+  getCompanyDirectoryContext,
+  normalizeCompany,
   type UserCompanyAccess,
 } from "@/app/lib/account-requests.shared";
 
@@ -41,6 +43,7 @@ type AccessState = {
   organizationId: string | null;
   displayName: string | null;
   loading: boolean;
+  fixturePersona: string | null;
 };
 
 let lastSyncActivationAt = 0;
@@ -55,6 +58,7 @@ export function useCurrentAccess() {
     organizationId: null,
     displayName: null,
     loading: true,
+    fixturePersona: null,
   });
 
   useEffect(() => {
@@ -156,21 +160,48 @@ export function useCurrentAccess() {
                     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
                   })
                 : [];
+            const personaPermissions = Array.isArray(brokered.fixturePermissions)
+              ? brokered.fixturePermissions
+              : null;
+            const metadataPermissions = personaPermissions ?? localTerrainPermissions;
+            const personaCompanies = (brokered.fixtureCompanies ?? [])
+              .map((company) => normalizeCompany(company))
+              .filter((company): company is string => Boolean(company));
+            const primaryCompany = normalizeCompany(brokered.company);
             setState({
               user: {
                 id: brokered.userId,
                 aud: "authenticated",
                 email: brokered.email ?? undefined,
-                app_metadata: { permissions: [...localTerrainPermissions] },
+                app_metadata: personaPermissions
+                  ? {
+                      permissions: [...metadataPermissions],
+                      allowed_companies: personaCompanies,
+                      company: primaryCompany,
+                    }
+                  : { permissions: [...metadataPermissions] },
                 user_metadata: {},
                 created_at: new Date(0).toISOString(),
               } as User,
               role: brokered.appRole,
-              permissions: composePermissionsForEffectiveRole(brokered.appRole, []),
-              companyAccess: buildVerifiedOrganizationCompanyAccess(brokered.company),
+              permissions: composePermissionsForEffectiveRole(
+                brokered.appRole,
+                personaPermissions ?? []
+              ),
+              companyAccess: personaPermissions
+                ? {
+                    company: primaryCompany,
+                    primaryCompany,
+                    allowedCompanies: personaCompanies,
+                    canWorkForOliemSolutions: false,
+                    canWorkForTitanProduitsIndustriels: false,
+                    companyDirectoryContext: getCompanyDirectoryContext(primaryCompany),
+                  }
+                : buildVerifiedOrganizationCompanyAccess(brokered.company),
               organizationId: brokered.organizationId,
               displayName: brokered.displayName,
               loading: false,
+              fixturePersona: brokered.fixturePersona ?? null,
             });
             return;
           }
@@ -224,6 +255,7 @@ export function useCurrentAccess() {
             organizationId,
             displayName: null,
             loading: false,
+            fixturePersona: null,
           });
         });
       } catch (caught) {
@@ -242,6 +274,7 @@ export function useCurrentAccess() {
             organizationId: null,
             displayName: null,
             loading: false,
+            fixturePersona: null,
           });
         }
       }

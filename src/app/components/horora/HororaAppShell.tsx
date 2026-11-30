@@ -67,7 +67,7 @@ export default function HororaAppShell({
   const { user, role, companyAccess, displayName } = useCurrentAccess();
   const [navOpen, setNavOpen] = useState(false);
   const heading = title ?? PAGE_CRUMB[active] ?? "HORORA";
-  const crumb = PAGE_CRUMB[active] ?? heading;
+  const crumb = title ?? PAGE_CRUMB[active] ?? heading;
   const workspaceLabel = hororaWorkspaceLabel(workspace);
   const homeHref = hororaWorkspaceHome(workspace);
 

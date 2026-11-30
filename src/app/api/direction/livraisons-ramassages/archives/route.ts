@@ -6,6 +6,7 @@ import {
 } from "@/app/api/direction/livraisons-ramassages/archives/_lib";
 import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
 import { browserCompanyIsRejected } from "@/app/lib/livraisons/session-company-scope.shared";
+import { localE2eArchives } from "@/app/lib/auth/local-e2e-respond.server";
 
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
@@ -17,6 +18,8 @@ function asPositiveInt(value: string | null, fallback: number) {
 }
 
 export async function GET(req: NextRequest) {
+  const local = await localE2eArchives(req);
+  if (local) return local;
   try {
     const auth = await requireDirectionOrAdminApi(req);
     if (!auth.ok) return auth.response;

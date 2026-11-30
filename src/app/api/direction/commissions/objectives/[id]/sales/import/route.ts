@@ -8,11 +8,14 @@ import { insertSaleLines } from "@/app/lib/commissions/sales-ledger.server";
 import { parseCommissionSalesCsv } from "@/app/lib/commissions/sales-ledger.shared";
 import { assessClientScope } from "@/app/lib/tenant-scope.shared";
 import { loadSaleLedgerContext } from "@/app/lib/commissions/sales-ledger.server";
+import { localE2eRefuseExternalWrite } from "@/app/lib/auth/local-e2e-respond.server";
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const blocked = localE2eRefuseExternalWrite(req);
+  if (blocked) return blocked;
   try {
     const auth = await requireAdminFinanceCommissionsAccess(req);
     if (!auth.ok) return auth.response;

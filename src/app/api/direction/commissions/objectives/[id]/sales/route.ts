@@ -11,6 +11,7 @@ import {
 } from "@/app/lib/commissions/sales-ledger.server";
 import { businessCalendarDate, type SaleLineKind } from "@/app/lib/commissions/sales-ledger.shared";
 import { assessClientScope } from "@/app/lib/tenant-scope.shared";
+import { localE2eRefuseExternalWrite } from "@/app/lib/auth/local-e2e-respond.server";
 
 function asText(value: unknown) {
   if (typeof value !== "string") return null;
@@ -76,6 +77,8 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const blocked = localE2eRefuseExternalWrite(req);
+  if (blocked) return blocked;
   try {
     const auth = await requireAdminFinanceCommissionsAccess(req);
     if (!auth.ok) return auth.response;

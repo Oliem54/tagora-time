@@ -19,6 +19,7 @@ import {
   isTransitionToCompletion,
   moduleSourceFromTypeOperation,
 } from "@/app/lib/livraisons/reception-proofs.shared";
+import { localE2ePatchLivraison } from "@/app/lib/auth/local-e2e-respond.server";
 
 // Champs autorises a etre mis a jour via cette API generique.
 // Note : les champs d'audit (created_by_*, scheduled_by_*) ne peuvent pas etre
@@ -112,6 +113,9 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: livraisonIdParam } = await params;
+  const local = await localE2ePatchLivraison(req, Number(livraisonIdParam));
+  if (local) return local;
   try {
     const { user, role } = await getAuthenticatedRequestUser(req);
 

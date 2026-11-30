@@ -1238,7 +1238,7 @@
 .day-delivery-signature-sheet {
   position: fixed;
   inset: 0;
-  z-index: 1140;
+  z-index: 1300;
   display: grid;
   align-items: end;
 }
@@ -1302,7 +1302,7 @@
 }
 
 .day-delivery-voice-sheet.day-delivery-signature-sheet {
-  z-index: 1140;
+  z-index: 1300;
 }
 
 .day-delivery-voice-sheet__status {

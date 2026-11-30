@@ -1,5 +1,6 @@
 "use client";
 
+import type { AppPermission } from "@/app/lib/auth/permissions";
 import type { AppRole } from "@/app/lib/auth/roles";
 import { normalizeCompany } from "@/app/lib/account-requests.shared";
 import {
@@ -22,6 +23,9 @@ export type SessionContextResponse = {
   displayName: string | null;
   email: string | null;
   company: string | null;
+  fixturePersona?: string | null;
+  fixturePermissions?: AppPermission[] | null;
+  fixtureCompanies?: string[] | null;
 };
 
 export const SESSION_CONTEXT_TIMEOUT_MS = 12_000;

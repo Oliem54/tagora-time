@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { loadChauffeurProfiles, requireCommissionsAccess } from "@/app/api/direction/commissions/_lib";
 import { loadDirectionGrantedOperationalObjectives } from "@/app/lib/commissions/sales-book-grants.server";
+import { localE2eSalesBookDetail } from "@/app/lib/auth/local-e2e-respond.server";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,13 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ chauffeurId: string }> }
 ) {
+  const { chauffeurId: rawChauffeurId } = await params;
+  const parsed = Number(rawChauffeurId);
+  const local = await localE2eSalesBookDetail(
+    req,
+    Number.isFinite(parsed) ? Math.trunc(parsed) : 0
+  );
+  if (local) return local;
   try {
     const auth = await requireCommissionsAccess(req);
     if (!auth.ok) return auth.response;

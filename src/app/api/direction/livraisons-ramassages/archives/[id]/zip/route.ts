@@ -15,6 +15,7 @@ import {
 } from "@/app/api/direction/livraisons-ramassages/archives/_lib";
 import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
 import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
+import { localE2eArchiveZip } from "@/app/lib/auth/local-e2e-respond.server";
 
 async function downloadProofBinary(
   supabase: ReturnType<typeof requireDirectionOrAdminApi> extends Promise<infer T>
@@ -52,13 +53,15 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: archiveId } = await params;
+  const local = await localE2eArchiveZip(req, Number(archiveId));
+  if (local) return local;
   try {
     const auth = await requireDirectionOrAdminApi(req);
     if (!auth.ok) return auth.response;
     const { supabase, user, role } = auth;
 
-    const { id } = await params;
-    const operationId = Number(id);
+    const operationId = Number(archiveId);
     if (!Number.isFinite(operationId) || operationId <= 0) {
       return NextResponse.json({ error: "Identifiant invalide." }, { status: 400 });
     }

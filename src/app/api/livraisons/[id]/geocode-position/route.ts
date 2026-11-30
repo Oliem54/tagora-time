@@ -4,6 +4,7 @@ import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 import { deliveryIdDenied, recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
 import { buildUpdateStamp } from "@/app/lib/livraisons/audit-stamp.server";
+import { localE2eGeocode } from "@/app/lib/auth/local-e2e-respond.server";
 
 type Body = { latitude?: unknown; longitude?: unknown };
 
@@ -14,6 +15,9 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
+  const local = await localE2eGeocode(req, Number(id));
+  if (local) return local;
   try {
     const { user, role } = await getAuthenticatedRequestUser(req);
     if (!user) {
@@ -29,7 +33,6 @@ export async function PATCH(
       );
     }
 
-    const { id } = await params;
     const livraisonId = Number(id);
     if (!Number.isFinite(livraisonId) || livraisonId <= 0) {
       return NextResponse.json({ error: { message: "Identifiant invalide." } }, { status: 400 });

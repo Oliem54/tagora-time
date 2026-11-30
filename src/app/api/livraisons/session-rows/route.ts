@@ -7,6 +7,10 @@ import {
   browserCompanyIsRejected,
   deliveryCompanyDenied,
 } from "@/app/lib/livraisons/session-company-scope.shared";
+import {
+  localE2eRefuseExternalWrite,
+  localE2eSessionRows,
+} from "@/app/lib/auth/local-e2e-respond.server";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +38,8 @@ function applyCompanyScope<T>(query: T, companies: string[]): T {
 }
 
 export async function GET(req: NextRequest) {
+  const localRows = await localE2eSessionRows(req);
+  if (localRows) return localRows;
   const view = req.nextUrl.searchParams.get("view")?.trim() ?? "";
   if (!VIEWS.has(view)) {
     return NextResponse.json({ error: "Lecture refusee." }, { status: 400 });
@@ -147,6 +153,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const blocked = localE2eRefuseExternalWrite(req);
+  if (blocked) return blocked;
   const { user, role } = await getAuthenticatedRequestUser(req);
   if (!user) {
     return NextResponse.json({ error: "Authentification requise." }, { status: 401 });

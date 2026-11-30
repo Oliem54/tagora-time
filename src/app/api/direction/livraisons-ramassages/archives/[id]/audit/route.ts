@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { firstText, operationType, requireDirectionOrAdminApi } from "@/app/api/direction/livraisons-ramassages/archives/_lib";
 import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
 import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
+import { localE2eArchiveAudit } from "@/app/lib/auth/local-e2e-respond.server";
 
 type AuditRow = {
   id: number;
@@ -27,6 +28,9 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params;
+  const local = await localE2eArchiveAudit(req, Number(id));
+  if (local) return local;
   try {
     const auth = await requireDirectionOrAdminApi(req);
     if (!auth.ok) return auth.response;

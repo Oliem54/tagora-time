@@ -6,8 +6,11 @@ import {
   mapObjectiveRow,
   requireAdminFinanceCommissionsAccess,
 } from "@/app/api/direction/commissions/_lib";
+import { localE2eCommissionEntries } from "@/app/lib/auth/local-e2e-respond.server";
 
 export async function GET(req: NextRequest) {
+  const local = await localE2eCommissionEntries(req);
+  if (local) return local;
   try {
     const auth = await requireAdminFinanceCommissionsAccess(req);
     if (!auth.ok) return auth.response;
