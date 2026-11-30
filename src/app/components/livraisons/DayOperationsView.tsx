@@ -834,8 +834,8 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
       if (error) {
         setRows([]);
       } else {
-        const nextRows = selectActiveCompanyDayStops(
-          ((data ?? []) as Row[]).flatMap((row) => {
+        const nextRows = selectActiveCompanyDayStops<Row & { id: number }>(
+          ((data ?? []) as Array<Row & { id: number }>).flatMap((row) => {
             const id = Number(row.id);
             if (!Number.isFinite(id)) return [];
             return [{ ...row, id }];
