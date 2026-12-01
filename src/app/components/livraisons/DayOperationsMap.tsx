@@ -4,6 +4,10 @@ import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMapEvents
 import L from "leaflet";
 import { useEffect } from "react";
 import { useMap } from "react-leaflet";
+import {
+  CARTO_TILE_ATTRIBUTION,
+  cartoTileUrl,
+} from "@/app/lib/livraisons/carto-basemap.shared";
 
 export type DayOperationMapPoint = {
   id: number;
@@ -191,8 +195,8 @@ export default function DayOperationsMap({
       <EnsureLeafletResize />
       <MapClickCapture enabled={manualPickMode} onManualDraftChange={onManualDraftChange} />
       <TileLayer
-        attribution='&copy; OpenStreetMap contributors &copy; CARTO'
-        url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+        attribution={CARTO_TILE_ATTRIBUTION}
+        url={cartoTileUrl(process.env.NEXT_PUBLIC_HORORA_CARTO_BASEMAP_KEY)}
       />
       {origin ? (
         <Marker
