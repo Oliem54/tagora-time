@@ -5,6 +5,7 @@
  * or password sign-in.
  */
 
+import { isDedicatedPremiumPreviewSessionMintAdmitted } from "@/app/lib/canonical-domains";
 import {
   isNexusHororaSessionMintEnabled,
   type NexusHandoffEnvSource,
@@ -84,14 +85,22 @@ async function defaultIssueBrokeredSession(
   };
 }
 
+function canMintNexusHororaSession(env: NexusHandoffEnvSource): boolean {
+  return (
+    isNexusHororaSessionMintEnabled(env) ||
+    isDedicatedPremiumPreviewSessionMintAdmitted(env)
+  );
+}
+
 /**
- * Mint only after ALLOW. Flag default is false (runtime not activated).
+ * Mint only after ALLOW. The global flag stays closed by default.
+ * The dedicated Premium preview may mint only when every Staging proof matches.
  */
 export async function mintNexusHororaSession(
   binding: NexusResolvedBinding,
   options: NexusSessionMintOptions = {}
 ): Promise<NexusSessionMintResult> {
-  if (!isNexusHororaSessionMintEnabled(options.env ?? process.env)) {
+  if (!canMintNexusHororaSession(options.env ?? process.env)) {
     return { ok: false, reason: "session_mint_disabled" };
   }
 

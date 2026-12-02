@@ -169,6 +169,31 @@ function isPremiumPreviewAdmissionComplete(input: HororaNexusLoginEnvironment): 
 }
 
 /**
+ * Session mint for the dedicated Premium preview only.
+ * The global flag stays closed. Production, official Staging, and unknown
+ * environments cannot use this path.
+ */
+export function isDedicatedPremiumPreviewSessionMintAdmitted(
+  env: Readonly<Record<string, string | undefined>>
+): boolean {
+  const deploymentHost = String(env.VERCEL_URL ?? "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .split("/")[0];
+  if (!isHororaPremiumPreviewHostname(deploymentHost)) return false;
+  return isPremiumPreviewAdmissionComplete({
+    hostname: deploymentHost,
+    vercelEnv: env.VERCEL_ENV,
+    vercelProjectId: env.VERCEL_PROJECT_ID,
+    supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
+    supabaseAnonKey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    supabaseServiceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+    nexusIssuer: env.NEXUS_HANDOFF_ISSUER,
+    nexusJwksUrl: env.NEXUS_HANDOFF_JWKS_URL,
+  });
+}
+
+/**
  * Production reste sur app.tagora.ca.
  * Le projet Staging et ses previews vont vers Nexus Staging.
  * La Preview Premium dédiée n'est admise que vers Nexus Staging, avec les cinq preuves.

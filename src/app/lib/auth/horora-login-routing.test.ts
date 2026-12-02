@@ -8,6 +8,7 @@ import {
   NEXUS_STAGING_HANDOFF_ISSUER,
   NEXUS_STAGING_HANDOFF_JWKS_URL,
   NEXUS_STAGING_LOGIN_URL,
+  isDedicatedPremiumPreviewSessionMintAdmitted,
   resolveHororaNexusLoginTarget,
 } from "@/app/lib/canonical-domains";
 import {
@@ -61,6 +62,17 @@ const PREMIUM_PREVIEW = {
   supabaseServiceRoleKey: unsignedJwt(STAGING_REF),
   nexusIssuer: NEXUS_STAGING_HANDOFF_ISSUER,
   nexusJwksUrl: NEXUS_STAGING_HANDOFF_JWKS_URL,
+} as const;
+
+const PREMIUM_MINT_ENV = {
+  VERCEL_ENV: PREMIUM_PREVIEW.vercelEnv,
+  VERCEL_PROJECT_ID: PREMIUM_PREVIEW.vercelProjectId,
+  VERCEL_URL: PREMIUM_PREVIEW.hostname,
+  NEXT_PUBLIC_SUPABASE_URL: PREMIUM_PREVIEW.supabaseUrl,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: PREMIUM_PREVIEW.supabaseAnonKey,
+  SUPABASE_SERVICE_ROLE_KEY: PREMIUM_PREVIEW.supabaseServiceRoleKey,
+  NEXUS_HANDOFF_ISSUER: PREMIUM_PREVIEW.nexusIssuer,
+  NEXUS_HANDOFF_JWKS_URL: PREMIUM_PREVIEW.nexusJwksUrl,
 } as const;
 
 describe("HORORA Nexus login routing", () => {
@@ -248,6 +260,56 @@ describe("HORORA Nexus login routing", () => {
       environment: "production",
       location: NEXUS_PUBLIC_LOGIN_URL,
     });
+  });
+
+  it("admits session mint only for the dedicated premium preview with Staging proofs", () => {
+    expect(isDedicatedPremiumPreviewSessionMintAdmitted(PREMIUM_MINT_ENV)).toBe(true);
+    expect(isDedicatedPremiumPreviewSessionMintAdmitted({})).toBe(false);
+    expect(
+      isDedicatedPremiumPreviewSessionMintAdmitted({
+        ...PREMIUM_MINT_ENV,
+        VERCEL_ENV: "production",
+      })
+    ).toBe(false);
+    expect(
+      isDedicatedPremiumPreviewSessionMintAdmitted({
+        ...PREMIUM_MINT_ENV,
+        VERCEL_PROJECT_ID: HORORA_PRODUCTION_VERCEL_PROJECT_ID,
+      })
+    ).toBe(false);
+    expect(
+      isDedicatedPremiumPreviewSessionMintAdmitted({
+        ...PREMIUM_MINT_ENV,
+        VERCEL_PROJECT_ID: HORORA_STAGING_VERCEL_PROJECT_ID,
+        VERCEL_URL: "tagora-time-staging.vercel.app",
+      })
+    ).toBe(false);
+    expect(
+      isDedicatedPremiumPreviewSessionMintAdmitted({
+        ...PREMIUM_MINT_ENV,
+        VERCEL_URL: "time.tagora.ca",
+        VERCEL_ENV: "production",
+        VERCEL_PROJECT_ID: HORORA_PRODUCTION_VERCEL_PROJECT_ID,
+      })
+    ).toBe(false);
+    expect(
+      isDedicatedPremiumPreviewSessionMintAdmitted({
+        ...PREMIUM_MINT_ENV,
+        NEXT_PUBLIC_SUPABASE_URL: HORORA_PRODUCTION_SUPABASE_URL,
+      })
+    ).toBe(false);
+    expect(
+      isDedicatedPremiumPreviewSessionMintAdmitted({
+        ...PREMIUM_MINT_ENV,
+        NEXUS_HANDOFF_ISSUER: "https://app.tagora.ca",
+      })
+    ).toBe(false);
+    expect(
+      isDedicatedPremiumPreviewSessionMintAdmitted({
+        ...PREMIUM_MINT_ENV,
+        VERCEL_URL: "tagora-time-premium-preview.vercel.app",
+      })
+    ).toBe(false);
   });
 
   it("keeps the brokered session cookie host-only", () => {

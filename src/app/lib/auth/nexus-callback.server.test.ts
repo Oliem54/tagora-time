@@ -16,6 +16,13 @@ import type { NexusReplayStore } from "@/app/lib/auth/nexus-handoff-replay.serve
 import { GET as callbackGet, POST as callbackPost } from "@/app/auth/nexus/callback/route";
 import { GET as returnGet } from "@/app/auth/nexus/return/route";
 import { mintNexusHororaSession } from "@/app/lib/auth/nexus-session-mint.server";
+import {
+  HORORA_PREMIUM_PREVIEW_VERCEL_PROJECT_ID,
+  HORORA_PRODUCTION_VERCEL_PROJECT_ID,
+  NEXUS_STAGING_HANDOFF_ISSUER,
+  NEXUS_STAGING_HANDOFF_JWKS_URL,
+} from "@/app/lib/canonical-domains";
+import { HORORA_STAGING_SUPABASE_HOST } from "@/app/lib/supabase/supabase-host.shared";
 
 const ISSUER = "https://nexus-handoff.test";
 const NOW = 1_700_000_000;
@@ -153,6 +160,99 @@ describe("Nexus callback Phase A", () => {
       role: "admin",
     });
     expect(minted.ok).toBe(false);
+  });
+
+  it("mints the dedicated premium preview after ALLOW without the global flag", async () => {
+    const { token, jwks } = await validToken();
+    const payload = btoa(JSON.stringify({ ref: HORORA_STAGING_SUPABASE_HOST.split(".")[0] }))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/g, "");
+    const stagingProof = `e30.${payload}.sig`;
+    const premiumEnv = {
+      VERCEL_ENV: "preview",
+      VERCEL_PROJECT_ID: HORORA_PREMIUM_PREVIEW_VERCEL_PROJECT_ID,
+      VERCEL_URL: "tagora-time-premium-preview-9v3cityyl-oliem54s-projects.vercel.app",
+      NEXT_PUBLIC_SUPABASE_URL: `https://${HORORA_STAGING_SUPABASE_HOST}`,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: stagingProof,
+      SUPABASE_SERVICE_ROLE_KEY: stagingProof,
+      NEXUS_HANDOFF_ISSUER: NEXUS_STAGING_HANDOFF_ISSUER,
+      NEXUS_HANDOFF_JWKS_URL: NEXUS_STAGING_HANDOFF_JWKS_URL,
+    };
+    const closed = await completeNexusCallbackPhaseA(
+      { searchParams: new URLSearchParams(), body: null },
+      {
+        mintOptions: {
+          env: premiumEnv,
+          async loadAuthUserById(id: string) {
+            return { id };
+          },
+          async issueSessionForExistingUser() {
+            return {
+              ok: true as const,
+              cookieHeader: "horora_nx_session=opaque-test-token; HttpOnly",
+              redirectPath: "/direction/dashboard",
+            };
+          },
+        },
+      }
+    );
+    expect(closed).toEqual({ ok: false, reason: "missing_token" });
+    const allowed = await completeNexusCallbackPhaseA(
+      { searchParams: new URLSearchParams({ handoff: token }), body: null },
+      {
+        verifyOptions: { config: CONFIG, jwks, nowSeconds: NOW },
+        lookups: lookups(),
+        replayStore: replayStore(),
+        mintOptions: {
+          env: premiumEnv,
+          async loadAuthUserById(id: string) {
+            return { id };
+          },
+          async issueSessionForExistingUser() {
+            return {
+              ok: true as const,
+              cookieHeader:
+                "horora_nx_session=opaque-test-token; Path=/; HttpOnly; SameSite=Lax; Max-Age=3600",
+              redirectPath: "/direction/dashboard",
+            };
+          },
+        },
+      }
+    );
+    expect(allowed.ok).toBe(true);
+    const productionClosed = await mintNexusHororaSession(
+      {
+        nexusActorId: SUBJECT,
+        nexusOrganizationId: "nexus-org-1",
+        nexusTenantId: "tenant-1",
+        nexusMembershipId: "mem-1",
+        authUserId: AUTH_USER,
+        organizationId: ORG_ID,
+        membershipId: MEMBERSHIP_ID,
+        membershipRole: "organization_admin",
+        role: "direction",
+      },
+      {
+        env: {
+          ...premiumEnv,
+          VERCEL_ENV: "production",
+          VERCEL_PROJECT_ID: HORORA_PRODUCTION_VERCEL_PROJECT_ID,
+          VERCEL_URL: "time.tagora.ca",
+        },
+        async loadAuthUserById(id: string) {
+          return { id };
+        },
+        async issueSessionForExistingUser() {
+          return {
+            ok: true as const,
+            cookieHeader: "horora_nx_session=must-not-issue; HttpOnly",
+            redirectPath: "/direction/dashboard",
+          };
+        },
+      }
+    );
+    expect(productionClosed).toEqual({ ok: false, reason: "session_mint_disabled" });
   });
 
   it("inspects a fresh handoff without consuming jti or nonce", async () => {
