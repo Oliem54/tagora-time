@@ -3,6 +3,10 @@
  * `app.tagora.ca` est réservé à Nexus — ne jamais l’utiliser comme domaine TAGORA Time.
  */
 
+import {
+  HORORA_STAGING_SUPABASE_HOST,
+} from "@/app/lib/supabase/supabase-host.shared";
+
 export const CANONICAL_PRODUCTION_ORIGIN = "https://time.tagora.ca" as const;
 export const CANONICAL_STAGING_ORIGIN = "https://time.staging.tagora.ca" as const;
 
@@ -32,6 +36,13 @@ export const HORORA_STAGING_VERCEL_PROJECT_ID =
   "prj_61wz0EOK67aYgjXulY4Tfu1ejDeY" as const;
 export const HORORA_PRODUCTION_VERCEL_PROJECT_ID =
   "prj_VyucPe8kxHo8VMSfwiM75V4IX8du" as const;
+/** Projet Vercel dédié tagora-time-premium-preview. Jamais Staging officiel ni Production. */
+export const HORORA_PREMIUM_PREVIEW_VERCEL_PROJECT_ID =
+  "prj_mVputPj7ihXM4PxhFPhtEKL2jSFr" as const;
+/** Émetteur du handoff Nexus Staging. Jamais app.tagora.ca. */
+export const NEXUS_STAGING_HANDOFF_ISSUER = "https://app.staging.tagora.ca" as const;
+export const NEXUS_STAGING_HANDOFF_JWKS_URL =
+  "https://app.staging.tagora.ca/.well-known/jwks.json" as const;
 /** Refus local. Aucune redirection vers le portail Production. */
 export const HORORA_LOGIN_DENIED_PATH = "/auth/nexus/denied" as const;
 
@@ -39,6 +50,11 @@ export type HororaNexusLoginEnvironment = {
   readonly hostname: string | null | undefined;
   readonly vercelEnv?: string | null;
   readonly vercelProjectId?: string | null;
+  readonly supabaseUrl?: string | null;
+  readonly supabaseAnonKey?: string | null;
+  readonly supabaseServiceRoleKey?: string | null;
+  readonly nexusIssuer?: string | null;
+  readonly nexusJwksUrl?: string | null;
 };
 
 export type HororaNexusLoginDecision =
@@ -66,9 +82,96 @@ export function isHororaStagingProjectHostname(
   return host.startsWith("tagora-time-staging-") && host.endsWith(".vercel.app");
 }
 
+const PREMIUM_PREVIEW_HOST =
+  /^tagora-time-premium-preview-[a-z0-9]{8,32}-oliem54s-projects\.vercel\.app$/;
+const STAGING_SUPABASE_PROJECT_REF = HORORA_STAGING_SUPABASE_HOST.split(".")[0] ?? "";
+
+/**
+ * Hôte de déploiement du seul projet tagora-time-premium-preview.
+ * Un seul libellé, le suffixe d'équipe fixe, aucune wildcard *.vercel.app.
+ */
+export function isHororaPremiumPreviewHostname(
+  hostname: string | null | undefined
+): boolean {
+  const host = normalizeHostname(hostname);
+  if (!host || host.includes("*") || host.includes("..")) return false;
+  if (host.split(".").length !== 3) return false;
+  return PREMIUM_PREVIEW_HOST.test(host);
+}
+
+function exactHttpsOrigin(value: string | null | undefined): string | null {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return null;
+    if (url.username || url.password || url.port || url.search || url.hash) return null;
+    if (url.pathname !== "/" && url.pathname !== "") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+function isOfficialStagingJwks(value: string | null | undefined): boolean {
+  const raw = String(value ?? "").trim();
+  if (!raw) return false;
+  try {
+    const url = new URL(raw);
+    return (
+      url.origin === NEXUS_STAGING_HANDOFF_ISSUER &&
+      url.pathname === "/.well-known/jwks.json" &&
+      url.username === "" &&
+      url.password === "" &&
+      url.port === "" &&
+      url.search === "" &&
+      url.hash === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+function supabaseJwtRef(token: string | null | undefined): string {
+  const part = String(token ?? "").split(".")[1] ?? "";
+  if (!part) return "";
+  try {
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const payload = JSON.parse(atob(padded)) as { ref?: unknown };
+    return typeof payload.ref === "string" ? payload.ref : "";
+  } catch {
+    return "";
+  }
+}
+
+function isStagingSupabaseUrl(value: string | null | undefined): boolean {
+  const raw = String(value ?? "").trim();
+  if (!raw) return false;
+  try {
+    return new URL(raw).hostname.toLowerCase() === HORORA_STAGING_SUPABASE_HOST;
+  } catch {
+    return false;
+  }
+}
+
+function isPremiumPreviewAdmissionComplete(input: HororaNexusLoginEnvironment): boolean {
+  if ((input.vercelEnv ?? "").trim().toLowerCase() !== "preview") return false;
+  if ((input.vercelProjectId ?? "").trim() !== HORORA_PREMIUM_PREVIEW_VERCEL_PROJECT_ID) {
+    return false;
+  }
+  if (!isStagingSupabaseUrl(input.supabaseUrl)) return false;
+  if (supabaseJwtRef(input.supabaseAnonKey) !== STAGING_SUPABASE_PROJECT_REF) return false;
+  if (supabaseJwtRef(input.supabaseServiceRoleKey) !== STAGING_SUPABASE_PROJECT_REF) return false;
+  if (exactHttpsOrigin(input.nexusIssuer) !== NEXUS_STAGING_HANDOFF_ISSUER) return false;
+  if (!isOfficialStagingJwks(input.nexusJwksUrl)) return false;
+  return true;
+}
+
 /**
  * Production reste sur app.tagora.ca.
  * Le projet Staging et ses previews vont vers Nexus Staging.
+ * La Preview Premium dédiée n'est admise que vers Nexus Staging, avec les cinq preuves.
  * Un hôte inconnu ou une combinaison hôte/projet/environnement contradictoire est refusé.
  */
 export function resolveHororaNexusLoginTarget(
@@ -81,7 +184,12 @@ export function resolveHororaNexusLoginTarget(
 
   const productionHost = host === CANONICAL_PRODUCTION_HOSTNAME;
   const stagingHost = isHororaStagingProjectHostname(host);
-  if (productionHost && stagingHost) {
+  const premiumPreviewHost = isHororaPremiumPreviewHostname(host);
+  if (
+    (productionHost && stagingHost) ||
+    (productionHost && premiumPreviewHost) ||
+    (stagingHost && premiumPreviewHost)
+  ) {
     return { action: "deny", reason: "contradictory_environment" };
   }
 
@@ -104,6 +212,17 @@ export function resolveHororaNexusLoginTarget(
       return { action: "deny", reason: "contradictory_environment" };
     }
     if (vercelEnv === "development") {
+      return { action: "deny", reason: "contradictory_environment" };
+    }
+    return {
+      action: "redirect",
+      environment: "staging",
+      location: NEXUS_STAGING_LOGIN_URL,
+    };
+  }
+
+  if (premiumPreviewHost) {
+    if (!isPremiumPreviewAdmissionComplete(input)) {
       return { action: "deny", reason: "contradictory_environment" };
     }
     return {

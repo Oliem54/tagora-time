@@ -106,6 +106,11 @@ export function resolveHororaRequestAccess(input: {
   hostname?: string | null;
   vercelEnv?: string | null;
   vercelProjectId?: string | null;
+  supabaseUrl?: string | null;
+  supabaseAnonKey?: string | null;
+  supabaseServiceRoleKey?: string | null;
+  nexusIssuer?: string | null;
+  nexusJwksUrl?: string | null;
 }): HororaRequestAccessDecision {
   const pathname = normalizePathname(input.pathname);
   if (isNexusHandoffPath(pathname) || pathname.startsWith("/api/")) {
@@ -120,6 +125,11 @@ export function resolveHororaRequestAccess(input: {
     hostname: input.hostname,
     vercelEnv: input.vercelEnv,
     vercelProjectId: input.vercelProjectId,
+    supabaseUrl: input.supabaseUrl,
+    supabaseAnonKey: input.supabaseAnonKey,
+    supabaseServiceRoleKey: input.supabaseServiceRoleKey,
+    nexusIssuer: input.nexusIssuer,
+    nexusJwksUrl: input.nexusJwksUrl,
   });
   if (target.action === "deny") return target;
   return { action: "redirect", location: target.location };

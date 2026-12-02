@@ -1,12 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   HORORA_LOGIN_DENIED_PATH,
+  HORORA_PREMIUM_PREVIEW_VERCEL_PROJECT_ID,
   HORORA_PRODUCTION_VERCEL_PROJECT_ID,
   HORORA_STAGING_VERCEL_PROJECT_ID,
   NEXUS_PUBLIC_LOGIN_URL,
+  NEXUS_STAGING_HANDOFF_ISSUER,
+  NEXUS_STAGING_HANDOFF_JWKS_URL,
   NEXUS_STAGING_LOGIN_URL,
   resolveHororaNexusLoginTarget,
 } from "@/app/lib/canonical-domains";
+import {
+  HORORA_PRODUCTION_SUPABASE_URL,
+  HORORA_STAGING_SUPABASE_HOST,
+} from "@/app/lib/supabase/supabase-host.shared";
 import { resolveHororaRequestAccess } from "@/app/lib/auth/horora-session-contract";
 import { getLoginPathForRole } from "@/app/lib/auth/roles";
 import { loginPathForMissingMfaSession } from "@/app/lib/auth/password-mfa.shared";
@@ -31,6 +38,29 @@ const STAGING_PREVIEW = {
   hostname: "tagora-time-staging-i1s447br7-oliem54s-projects.vercel.app",
   vercelEnv: "preview",
   vercelProjectId: HORORA_STAGING_VERCEL_PROJECT_ID,
+} as const;
+
+const STAGING_SUPABASE_URL = `https://${HORORA_STAGING_SUPABASE_HOST}`;
+const STAGING_REF = HORORA_STAGING_SUPABASE_HOST.split(".")[0] ?? "";
+const PRODUCTION_REF = "qcgvzdlfsxybrmloijpt";
+
+function unsignedJwt(ref: string): string {
+  const payload = btoa(JSON.stringify({ ref }))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+  return `e30.${payload}.sig`;
+}
+
+const PREMIUM_PREVIEW = {
+  hostname: "tagora-time-premium-preview-4msifh143-oliem54s-projects.vercel.app",
+  vercelEnv: "preview",
+  vercelProjectId: HORORA_PREMIUM_PREVIEW_VERCEL_PROJECT_ID,
+  supabaseUrl: STAGING_SUPABASE_URL,
+  supabaseAnonKey: unsignedJwt(STAGING_REF),
+  supabaseServiceRoleKey: unsignedJwt(STAGING_REF),
+  nexusIssuer: NEXUS_STAGING_HANDOFF_ISSUER,
+  nexusJwksUrl: NEXUS_STAGING_HANDOFF_JWKS_URL,
 } as const;
 
 describe("HORORA Nexus login routing", () => {
@@ -141,6 +171,83 @@ describe("HORORA Nexus login routing", () => {
         hostname: "evil.example",
       })
     ).toEqual({ action: "next" });
+  });
+
+  it("admits only the dedicated premium preview toward Nexus Staging", () => {
+    const decision = resolveHororaNexusLoginTarget(PREMIUM_PREVIEW);
+    expect(decision).toEqual({
+      action: "redirect",
+      environment: "staging",
+      location: NEXUS_STAGING_LOGIN_URL,
+    });
+    expect(NEXUS_STAGING_LOGIN_URL).not.toBe(NEXUS_PUBLIC_LOGIN_URL);
+    expect(
+      resolveHororaRequestAccess({
+        pathname: "/direction",
+        hasBrokeredSessionCookie: false,
+        ...PREMIUM_PREVIEW,
+      })
+    ).toEqual({ action: "redirect", location: NEXUS_STAGING_LOGIN_URL });
+  });
+
+  it("rejects the premium host when any required proof is missing or production", () => {
+    const refusals = [
+      { vercelEnv: "production" },
+      { vercelEnv: "development" },
+      { vercelProjectId: HORORA_PRODUCTION_VERCEL_PROJECT_ID },
+      { vercelProjectId: HORORA_STAGING_VERCEL_PROJECT_ID },
+      { vercelProjectId: "" },
+      { supabaseUrl: HORORA_PRODUCTION_SUPABASE_URL },
+      { supabaseUrl: "" },
+      { supabaseAnonKey: unsignedJwt(PRODUCTION_REF) },
+      { supabaseAnonKey: "" },
+      { supabaseServiceRoleKey: unsignedJwt(PRODUCTION_REF) },
+      { supabaseServiceRoleKey: "" },
+      { nexusIssuer: "https://app.tagora.ca" },
+      { nexusIssuer: "" },
+      { nexusJwksUrl: "https://app.tagora.ca/.well-known/jwks.json" },
+      { nexusJwksUrl: "" },
+    ];
+    for (const override of refusals) {
+      expect(resolveHororaNexusLoginTarget({ ...PREMIUM_PREVIEW, ...override })).toMatchObject({
+        action: "deny",
+        reason: "contradictory_environment",
+      });
+    }
+    expect(
+      resolveHororaNexusLoginTarget({
+        hostname: PREMIUM_PREVIEW.hostname,
+      })
+    ).toMatchObject({ action: "deny", reason: "contradictory_environment" });
+  });
+
+  it("does not treat another vercel host as the dedicated premium preview", () => {
+    for (const hostname of [
+      "tagora-time-premium-preview.vercel.app",
+      "tagora-time-premium-preview-4msifh143.vercel.app",
+      "tagora-time-premium-preview-4msifh143-other-team.vercel.app",
+      "*.vercel.app",
+      "tagora-time-j00xn10sc-oliem54s-projects.vercel.app",
+    ]) {
+      expect(
+        resolveHororaNexusLoginTarget({
+          ...PREMIUM_PREVIEW,
+          hostname,
+        }).action
+      ).toBe("deny");
+    }
+    expect(
+      resolveHororaNexusLoginTarget({
+        ...PREMIUM_PREVIEW,
+        hostname: "time.tagora.ca",
+        vercelEnv: "production",
+        vercelProjectId: HORORA_PRODUCTION_VERCEL_PROJECT_ID,
+      })
+    ).toEqual({
+      action: "redirect",
+      environment: "production",
+      location: NEXUS_PUBLIC_LOGIN_URL,
+    });
   });
 
   it("keeps the brokered session cookie host-only", () => {
