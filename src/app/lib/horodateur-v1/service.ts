@@ -114,6 +114,7 @@ import {
   readHorodateurMaintenanceLock,
 } from "./horodateur-exception-guard.shared";
 import { isDuplicatePunchWithinWindow } from "./punch-confirmation.shared";
+import { evaluatePunchInDayAuthorization } from "./punch-schedule-gate.shared";
 import {
   classifyEventPhase1,
   computeOpenShiftElapsedMinutes,
@@ -128,7 +129,6 @@ import {
   isApprovedHorodateurEventStatus,
   isEmployeeLateForScheduledShiftStart,
   isOpenShiftBeyondSafetyLimit,
-  isValidScheduledWorkDayForEmployee,
   isWithinScheduledWindowForEmployee,
   isContinuableOpenShift,
   resolveCompanyContextForShift,
@@ -1639,7 +1639,12 @@ export function buildEmployeeLatenessContext(options: {
       !pendingStartEarly) ||
     (resolvedStateEarly === "termine" && !pendingStartEarly);
 
-  if (effectiveSchedule.kind === "off") {
+  const dayAuthorization = evaluatePunchInDayAuthorization({
+    employee: options.employee,
+    occurredAtIso: nowIso,
+    effectiveSchedule,
+  });
+  if (!dayAuthorization.authorized) {
     return {
       ...empty,
       canPunchNow: false,
@@ -1647,10 +1652,7 @@ export function buildEmployeeLatenessContext(options: {
     };
   }
 
-  const scheduleEmployee = profileForScheduleValidation(
-    options.employee,
-    effectiveSchedule
-  );
+  const scheduleEmployee = dayAuthorization.employeeForWindow;
 
   if (!scheduleEmployee.scheduleStart?.trim()) {
     return {
@@ -1658,10 +1660,6 @@ export function buildEmployeeLatenessContext(options: {
       canPunchNow: canStartWithoutSchedule,
       canRequestRetroactiveCorrection: canStartWithoutSchedule,
     };
-  }
-
-  if (!isValidScheduledWorkDayForEmployee(scheduleEmployee, nowIso)) {
-    return empty;
   }
 
   const scheduledStartAt = buildTorontoTimestamp(
@@ -3453,14 +3451,23 @@ export async function createEmployeePunch(options: {
     canonicalType === "punch_in" ? calendarWorkDate : workDate
   );
 
-  if (effectiveSchedule.kind === "off" && canonicalType === "punch_in") {
-    throw new HorodateurPhase1Error(
-      "Entree indisponible : une exception d horaire approuvee indique que vous ne travaillez pas aujourd hui.",
-      {
-        code: "approved_schedule_day_off",
-        status: 409,
-      }
-    );
+  if (canonicalType === "punch_in") {
+    const dayAuthorization = evaluatePunchInDayAuthorization({
+      employee,
+      occurredAtIso: occurredAt,
+      effectiveSchedule,
+    });
+    if (!dayAuthorization.authorized) {
+      throw new HorodateurPhase1Error(
+        dayAuthorization.code === "approved_schedule_day_off"
+          ? "Entree indisponible : une exception d horaire approuvee indique que vous ne travaillez pas aujourd hui."
+          : "Entree indisponible : cette journee n est pas une journee de travail planifiee.",
+        {
+          code: dayAuthorization.code,
+          status: 409,
+        }
+      );
+    }
   }
 
   const scheduleEmployee = profileForScheduleValidation(employee, effectiveSchedule);
