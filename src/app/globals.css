@@ -1337,6 +1337,9 @@
 .day-delivery-voice-sheet__actions {
   display: grid;
   gap: 10px;
+  position: relative;
+  z-index: 2;
+  background: #fff;
 }
 
 .day-delivery-voice-sheet__btn {
@@ -1356,6 +1359,113 @@
 .day-delivery-voice-sheet__close {
   flex-shrink: 0;
   min-height: 40px;
+}
+
+.voice-capture-status {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #0f2948;
+}
+
+.voice-capture-status--live {
+  position: sticky;
+  top: 8px;
+  z-index: 30;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.voice-capture-status__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.voice-capture-status__copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.voice-capture-status__copy strong {
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.voice-capture-status__detail {
+  font-size: 13px;
+  line-height: 1.35;
+  color: #9f1239;
+}
+
+.voice-capture-status__timer {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-capture-status__beacon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border-radius: 999px;
+  background: #dc2626;
+  box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7);
+  animation: voice-capture-beacon 1.2s ease-out infinite;
+}
+
+.voice-capture-status__progress {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #1f4e79 0%, #93c5fd 50%, #1f4e79 100%);
+  background-size: 200% 100%;
+  animation: voice-capture-progress 1.1s linear infinite;
+}
+
+.voice-capture-status__stop {
+  min-height: 48px;
+  border: 1px solid #b91c1c;
+  border-radius: 10px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@keyframes voice-capture-beacon {
+  70% {
+    box-shadow: 0 0 0 10px rgba(220, 38, 38, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
+}
+
+@keyframes voice-capture-progress {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (max-width: 1024px) {
+  .voice-capture-status--live {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    left: 12px;
+    z-index: 1250;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+  }
 }
 
 @media (max-width: 768px) {

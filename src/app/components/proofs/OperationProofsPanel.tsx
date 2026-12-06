@@ -2,12 +2,17 @@
 
 import Image from "next/image";
 import { type ChangeEvent, type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import VoiceCaptureStatus from "@/app/components/livraisons/day-delivery/VoiceCaptureStatus";
 import {
   loadOperationProofs,
   saveOperationProofNote,
   uploadOperationProofFile,
 } from "@/app/components/livraisons/day-delivery/upload-operation-proof.client";
 import FormField from "@/app/components/ui/FormField";
+import {
+  elapsedSecondsSince,
+  type VoiceCapturePhase,
+} from "@/app/lib/livraisons/voice-capture-status.shared";
 import AppCard from "@/app/components/ui/AppCard";
 import PrimaryButton from "@/app/components/ui/PrimaryButton";
 import SecondaryButton from "@/app/components/ui/SecondaryButton";
@@ -196,8 +201,13 @@ export default function OperationProofsPanel({
   const { user, role } = useCurrentAccess();
   const [recordingSupported, setRecordingSupported] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [voiceOpening, setVoiceOpening] = useState(false);
+  const [voicePhase, setVoicePhase] = useState<VoiceCapturePhase>("ready");
+  const [voiceElapsedSeconds, setVoiceElapsedSeconds] = useState(0);
+  const [voiceError, setVoiceError] = useState("");
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
+  const voiceStartedAtRef = useRef<number | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const signatureCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -253,6 +263,16 @@ export default function OperationProofsPanel({
     }, 0);
     return () => window.clearTimeout(supportTimer);
   }, []);
+
+  useEffect(() => {
+    if (voicePhase !== "recording") return;
+    const tick = () => {
+      setVoiceElapsedSeconds(elapsedSecondsSince(voiceStartedAtRef.current ?? Number.NaN, Date.now()));
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [voicePhase]);
 
   useEffect(() => {
     return () => {
@@ -430,15 +450,17 @@ export default function OperationProofsPanel({
   };
 
   const startVoiceRecording = async () => {
-    setFeedback("Tentative ouverture micro...");
-
     if (!recordingSupported) {
-      setFeedback("Micro non supporte ou navigateur incompatible.");
+      setVoicePhase("ready");
+      setVoiceError("Micro non supporte ou navigateur incompatible.");
       return;
     }
-    if (isRecording) return;
+    if (isRecording || voiceOpening) return;
+    setVoiceOpening(true);
+    setVoiceError("");
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
       audioChunksRef.current = [];
       recorder.ondataavailable = (evt) => {
@@ -453,28 +475,44 @@ export default function OperationProofsPanel({
           if (prev) URL.revokeObjectURL(prev);
           return URL.createObjectURL(blob);
         });
-        stream.getTracks().forEach((track) => track.stop());
+        stream?.getTracks().forEach((track) => track.stop());
+        setIsRecording(false);
+        setVoicePhase((current) => (current === "saving" || current === "saved" ? current : "stopped"));
       };
       mediaRecorderRef.current = recorder;
       recorder.start();
+      if (recorder.state !== "recording") {
+        stream.getTracks().forEach((track) => track.stop());
+        setIsRecording(false);
+        setVoicePhase("ready");
+        setVoiceError("Le micro n'a pas demarre.");
+        return;
+      }
+      voiceStartedAtRef.current = Date.now();
+      setVoiceElapsedSeconds(0);
       setIsRecording(true);
-      setFeedback("Enregistrement demarre.");
+      setVoicePhase("recording");
     } catch (error) {
+      stream?.getTracks().forEach((track) => track.stop());
       const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
       const errorName = error instanceof Error ? error.name.toLowerCase() : "";
+      setVoicePhase("ready");
       if (
         message.includes("requested device not found")
         || message.includes("notfounderror")
         || errorName.includes("notfounderror")
+        || message.includes("not found")
       ) {
-        setFeedback("Aucun micro detecte sur cet appareil ou navigateur.");
+        setVoiceError("Aucun micro detecte sur cet appareil ou navigateur.");
         return;
       }
       if (message.includes("permission") || message.includes("denied") || message.includes("notallowed")) {
-        setFeedback("Permission micro refusee. Autorise le micro puis reessaie.");
+        setVoiceError("Permission micro refusee. Autorise le micro puis reessaie.");
         return;
       }
-      setFeedback("Micro indisponible ou navigateur incompatible.");
+      setVoiceError("Micro indisponible ou navigateur incompatible.");
+    } finally {
+      setVoiceOpening(false);
     }
   };
 
@@ -482,22 +520,44 @@ export default function OperationProofsPanel({
     const recorder = mediaRecorderRef.current;
     if (!recorder || recorder.state !== "recording") return;
     recorder.stop();
-    setIsRecording(false);
   };
 
   const resetVoiceRecording = () => {
     if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
     setAudioPreviewUrl(null);
     setAudioBlob(null);
+    voiceStartedAtRef.current = null;
+    setVoiceElapsedSeconds(0);
+    setVoiceError("");
+    setIsRecording(false);
+    setVoicePhase("ready");
   };
 
   const saveVoiceRecording = async () => {
-    if (!audioBlob) return;
+    if (!audioBlob || voicePhase === "saving" || voicePhase === "saved") return;
     const file = new File([audioBlob], `vocal-${Date.now()}.webm`, {
       type: audioBlob.type || "audio/webm",
     });
-    await uploadProof(file, "voice");
-    resetVoiceRecording();
+    setUploading(true);
+    setVoiceError("");
+    setVoicePhase("saving");
+    const uploaded = await uploadOperationProofFile({
+      moduleSource,
+      sourceId: sourceIdText,
+      typePreuve: "voice",
+      file,
+      categorie: categorieParDefaut,
+      commentaire: commentaire.trim() || null,
+    });
+    setUploading(false);
+    if (!uploaded.ok) {
+      setVoicePhase("error");
+      setVoiceError(uploaded.message);
+      return;
+    }
+    setCommentaire("");
+    setVoicePhase("saved");
+    await loadProofs();
   };
 
   const getCanvasPoint = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -881,6 +941,13 @@ export default function OperationProofsPanel({
         ) : null}
         <AppCard tone="muted" className={compact ? "ui-stack-xs" : "ui-stack-sm"}>
           <div className="ui-eyebrow">{showOperationDocuments ? "1) Enregistrer un vocal" : "2) Enregistrer un vocal"}</div>
+          <VoiceCaptureStatus
+            phase={voicePhase}
+            elapsedSeconds={voiceElapsedSeconds}
+            errorMessage={voiceError}
+            hasCapture={Boolean(audioBlob) || voicePhase === "stopped" || voicePhase === "saving" || voicePhase === "saved"}
+            onStop={stopVoiceRecording}
+          />
           <div
             style={{
               display: "flex",
@@ -900,7 +967,7 @@ export default function OperationProofsPanel({
                 event.preventDefault();
                 void startVoiceRecording();
               }}
-              disabled={!recordingSupported || isRecording || uploading}
+              disabled={!recordingSupported || isRecording || voiceOpening || uploading || voicePhase === "saving"}
               style={{
                 appearance: "none",
                 WebkitAppearance: "none",
@@ -920,10 +987,10 @@ export default function OperationProofsPanel({
             <SecondaryButton type="button" onClick={stopVoiceRecording} disabled={!isRecording}>
               Arreter
             </SecondaryButton>
-            <SecondaryButton type="button" onClick={resetVoiceRecording} disabled={!audioBlob}>
+            <SecondaryButton type="button" onClick={resetVoiceRecording} disabled={!audioBlob || isRecording || voicePhase === "saving"}>
               Recommencer
             </SecondaryButton>
-            <PrimaryButton type="button" onClick={saveVoiceRecording} disabled={!audioBlob || uploading}>
+            <PrimaryButton type="button" onClick={() => void saveVoiceRecording()} disabled={!audioBlob || uploading || voicePhase === "saving" || voicePhase === "saved"}>
               Confirmer
             </PrimaryButton>
           </div>

@@ -1,10 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import VoiceCaptureStatus from "@/app/components/livraisons/day-delivery/VoiceCaptureStatus";
 import {
   uploadOperationProofFile,
   type OperationProofModuleSource,
 } from "@/app/components/livraisons/day-delivery/upload-operation-proof.client";
+import {
+  elapsedSecondsSince,
+  type VoiceCapturePhase,
+} from "@/app/lib/livraisons/voice-capture-status.shared";
 
 type Props = {
   open: boolean;
@@ -14,8 +19,6 @@ type Props = {
   clientLabel: string;
   onSaved?: () => void;
 };
-
-type VoicePhase = "idle" | "recording" | "review";
 
 const MICRO_BLOCKED_MESSAGE =
   "Micro bloque. Autorisez le micro dans votre navigateur pour enregistrer une preuve vocale.";
@@ -31,19 +34,25 @@ export default function StopVoiceQuickCapture({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const activeStreamRef = useRef<MediaStream | null>(null);
+  const voiceStartedAtRef = useRef<number | null>(null);
 
-  const [phase, setPhase] = useState<VoicePhase>("idle");
   const [recordingSupported, setRecordingSupported] = useState(false);
+  const [voiceOpening, setVoiceOpening] = useState(false);
+  const [voicePhase, setVoicePhase] = useState<VoiceCapturePhase>("ready");
+  const [voiceElapsedSeconds, setVoiceElapsedSeconds] = useState(0);
+  const [voiceError, setVoiceError] = useState("");
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioPreviewUrl, setAudioPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [feedback, setFeedback] = useState("");
 
   const clearAudio = useCallback(() => {
     if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
     setAudioPreviewUrl(null);
     setAudioBlob(null);
-    setPhase("idle");
+    voiceStartedAtRef.current = null;
+    setVoiceElapsedSeconds(0);
+    setVoiceError("");
+    setVoicePhase("ready");
   }, [audioPreviewUrl]);
 
   useEffect(() => {
@@ -59,6 +68,16 @@ export default function StopVoiceQuickCapture({
   }, []);
 
   useEffect(() => {
+    if (voicePhase !== "recording") return;
+    const tick = () => {
+      setVoiceElapsedSeconds(elapsedSecondsSince(voiceStartedAtRef.current ?? Number.NaN, Date.now()));
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [voicePhase]);
+
+  useEffect(() => {
     if (open) return;
     const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state === "recording") {
@@ -67,20 +86,22 @@ export default function StopVoiceQuickCapture({
     activeStreamRef.current?.getTracks().forEach((track) => track.stop());
     activeStreamRef.current = null;
     clearAudio();
-    setFeedback("");
     setUploading(false);
   }, [clearAudio, open]);
 
   const startRecording = async () => {
-    setFeedback("");
     if (!recordingSupported) {
-      setFeedback("Micro non supporte sur ce navigateur.");
+      setVoicePhase("ready");
+      setVoiceError("Micro non supporte sur ce navigateur.");
       return;
     }
-    if (phase === "recording") return;
+    if (voicePhase === "recording" || voiceOpening) return;
 
+    setVoiceOpening(true);
+    setVoiceError("");
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       activeStreamRef.current = stream;
       const recorder = new MediaRecorder(stream);
       audioChunksRef.current = [];
@@ -100,31 +121,36 @@ export default function StopVoiceQuickCapture({
           if (prev) URL.revokeObjectURL(prev);
           return URL.createObjectURL(blob);
         });
-        stream.getTracks().forEach((track) => track.stop());
+        stream?.getTracks().forEach((track) => track.stop());
         activeStreamRef.current = null;
-        setPhase("review");
+        setVoicePhase((current) => (current === "saving" || current === "saved" ? current : "stopped"));
       };
 
       mediaRecorderRef.current = recorder;
       recorder.start();
-      setPhase("recording");
+      if (recorder.state !== "recording") {
+        stream.getTracks().forEach((track) => track.stop());
+        activeStreamRef.current = null;
+        setVoicePhase("ready");
+        setVoiceError("Le micro n'a pas demarre.");
+        return;
+      }
+      voiceStartedAtRef.current = Date.now();
+      setVoiceElapsedSeconds(0);
+      setVoicePhase("recording");
     } catch (error) {
+      stream?.getTracks().forEach((track) => track.stop());
+      activeStreamRef.current = null;
       const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
       const errorName = error instanceof Error ? error.name.toLowerCase() : "";
-      if (
-        message.includes("permission")
-        || message.includes("denied")
-        || message.includes("notallowed")
-        || errorName.includes("notallowed")
-      ) {
-        setFeedback(MICRO_BLOCKED_MESSAGE);
-        return;
-      }
+      setVoicePhase("ready");
       if (message.includes("not found") || errorName.includes("notfound")) {
-        setFeedback("Aucun micro detecte sur cet appareil.");
+        setVoiceError("Aucun micro detecte sur cet appareil.");
         return;
       }
-      setFeedback(MICRO_BLOCKED_MESSAGE);
+      setVoiceError(MICRO_BLOCKED_MESSAGE);
+    } finally {
+      setVoiceOpening(false);
     }
   };
 
@@ -136,19 +162,18 @@ export default function StopVoiceQuickCapture({
 
   const handleDelete = () => {
     clearAudio();
-    setFeedback("");
   };
 
   const handleRestart = async () => {
     clearAudio();
-    setFeedback("");
     await startRecording();
   };
 
   const handleSave = async () => {
-    if (!audioBlob) return;
+    if (!audioBlob || voicePhase === "saving" || voicePhase === "saved") return;
     setUploading(true);
-    setFeedback("");
+    setVoiceError("");
+    setVoicePhase("saving");
     const file = new File([audioBlob], `preuve-vocale-${Date.now()}.webm`, {
       type: audioBlob.type || "audio/webm",
     });
@@ -164,14 +189,17 @@ export default function StopVoiceQuickCapture({
     });
     setUploading(false);
     if (!result.ok) {
-      setFeedback(result.message);
+      setVoicePhase("error");
+      setVoiceError(result.message);
       return;
     }
-    clearAudio();
+    setVoicePhase("saved");
     onSaved?.();
   };
 
   if (!open) return null;
+
+  const hasCapture = Boolean(audioBlob) || voicePhase === "stopped" || voicePhase === "saving" || voicePhase === "saved";
 
   return (
     <div className="day-delivery-signature-sheet day-delivery-voice-sheet" role="dialog" aria-modal="true">
@@ -192,34 +220,34 @@ export default function StopVoiceQuickCapture({
           </button>
         </div>
 
-        {phase === "recording" ? (
-          <p className="day-delivery-voice-sheet__status" role="status" aria-live="polite">
-            Enregistrement en cours
-          </p>
-        ) : null}
+        <VoiceCaptureStatus
+          phase={voicePhase}
+          elapsedSeconds={voiceElapsedSeconds}
+          errorMessage={voiceError}
+          hasCapture={hasCapture}
+          onStop={stopRecording}
+        />
 
-        {phase === "review" && audioPreviewUrl ? (
+        {voicePhase !== "recording" && audioPreviewUrl ? (
           <div className="day-delivery-voice-sheet__listen">
             <span className="day-delivery-voice-sheet__listen-label">Ecouter</span>
             <audio controls src={audioPreviewUrl} className="day-delivery-voice-sheet__player" />
           </div>
         ) : null}
 
-        {feedback ? <p className="day-delivery-signature-sheet__feedback">{feedback}</p> : null}
-
         <div className="day-delivery-voice-sheet__actions">
-          {phase === "idle" ? (
+          {voicePhase === "ready" || (voicePhase === "error" && !audioBlob) ? (
             <button
               type="button"
               className="tagora-dark-action day-delivery-voice-sheet__btn"
               onClick={() => void startRecording()}
-              disabled={uploading || !recordingSupported}
+              disabled={uploading || voiceOpening || !recordingSupported}
             >
-              Enregistrer
+              Demarrer
             </button>
           ) : null}
 
-          {phase === "recording" ? (
+          {voicePhase === "recording" ? (
             <button
               type="button"
               className="tagora-dark-action day-delivery-voice-sheet__btn day-delivery-voice-sheet__btn--stop"
@@ -229,13 +257,13 @@ export default function StopVoiceQuickCapture({
             </button>
           ) : null}
 
-          {phase === "review" ? (
+          {audioBlob && voicePhase !== "recording" ? (
             <>
               <button
                 type="button"
                 className="tagora-dark-outline-action day-delivery-voice-sheet__btn"
                 onClick={handleDelete}
-                disabled={uploading}
+                disabled={uploading || voicePhase === "saving"}
               >
                 Supprimer
               </button>
@@ -243,7 +271,7 @@ export default function StopVoiceQuickCapture({
                 type="button"
                 className="tagora-dark-outline-action day-delivery-voice-sheet__btn"
                 onClick={() => void handleRestart()}
-                disabled={uploading}
+                disabled={uploading || voicePhase === "saving"}
               >
                 Recommencer
               </button>
@@ -251,9 +279,9 @@ export default function StopVoiceQuickCapture({
                 type="button"
                 className="tagora-dark-action day-delivery-voice-sheet__btn"
                 onClick={() => void handleSave()}
-                disabled={uploading || !audioBlob}
+                disabled={uploading || voicePhase === "saving" || voicePhase === "saved"}
               >
-                {uploading ? "Enregistrement..." : "Sauvegarder"}
+                Confirmer
               </button>
             </>
           ) : null}
