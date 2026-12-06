@@ -1,4 +1,7 @@
-import { isAutomaticMissingPendingPunchOut } from "./recompute-current-state.shared";
+import {
+  isAutomaticMissingPendingPunchIn,
+  isAutomaticMissingPendingPunchOut,
+} from "./recompute-current-state.shared";
 import {
   getEventOccurredAt,
   getLocalWorkDate,
@@ -71,20 +74,30 @@ export function selectLivePendingOperationalEvents(
     if (canonical === "punch_out") {
       return !isAutomaticMissingPendingPunchOut(event);
     }
-    return canonical === "punch_in" && eventWorkDate(event) === calendarWorkDate;
+    return (
+      canonical === "punch_in" &&
+      eventWorkDate(event) === calendarWorkDate &&
+      !isAutomaticMissingPendingPunchIn(event)
+    );
   });
 }
 
 export function buildOperationalStateEvents(
   approvedEvents: HorodateurPhase1EventRecord[],
   pendingOperationalEvents: HorodateurPhase1EventRecord[],
-  calendarWorkDate?: string
+  calendarWorkDate?: string,
+  options?: {
+    nowIso?: string;
+    shiftContextEvents?: HorodateurPhase1EventRecord[];
+  }
 ): HorodateurPhase1EventRecord[] {
   const pending =
     calendarWorkDate != null
-      ? selectLivePendingOperationalEvents(
+      ? pendingEventsForCalendarShift(
+          approvedEvents,
           pendingOperationalEvents,
-          calendarWorkDate
+          calendarWorkDate,
+          options
         )
       : pendingOperationalEvents.filter(
           (event) =>
@@ -98,6 +111,97 @@ export function buildOperationalStateEvents(
   ]);
 }
 
+function pendingEventsForCalendarShift(
+  timelineApprovedEvents: HorodateurPhase1EventRecord[],
+  pendingOperationalEvents: HorodateurPhase1EventRecord[],
+  calendarWorkDate: string,
+  options?: {
+    nowIso?: string;
+    shiftContextEvents?: HorodateurPhase1EventRecord[];
+  }
+): HorodateurPhase1EventRecord[] {
+  const livePending = selectLivePendingOperationalEvents(
+    pendingOperationalEvents,
+    calendarWorkDate
+  );
+  const shiftContext = options?.shiftContextEvents ?? timelineApprovedEvents;
+  const applicablePunchOutIds = new Set(
+    selectPendingPunchOutsForCurrentShift({
+      pendingEvents: livePending,
+      approvedEvents: shiftContext,
+      calendarWorkDate,
+      nowIso: options?.nowIso ?? new Date().toISOString(),
+    }).map((event) => event.id)
+  );
+  return livePending.filter((event) => {
+    if (toCanonicalEventType(event.event_type) !== "punch_out") {
+      return true;
+    }
+    return applicablePunchOutIds.has(event.id);
+  });
+}
+
+/**
+ * Une sortie employé en attente ne ferme le quart que si elle appartient
+ * encore au quart continuable. Une sortie de juin, ou une sortie déjà suivie
+ * d'une arrivée ou d'une sortie approuvée, ne force pas « termine » en décembre.
+ * Un quart de nuit continuable (même date métier, ou lendemain dans les 14 h)
+ * conserve sa sortie en attente.
+ */
+export function selectPendingPunchOutsForCurrentShift(options: {
+  pendingEvents: HorodateurPhase1EventRecord[];
+  approvedEvents: HorodateurPhase1EventRecord[];
+  calendarWorkDate: string;
+  nowIso: string;
+}): HorodateurPhase1EventRecord[] {
+  const active = findActivePendingPunchOutFromEvents(
+    options.pendingEvents,
+    options.approvedEvents
+  );
+  if (!active) {
+    return [];
+  }
+
+  const pendingWorkDate = eventWorkDate(active);
+  const pendingAt = getEventOccurredAt(active);
+  const openWorkDate = resolveActiveOpenShiftWorkDate(options.approvedEvents);
+  const openShiftStartAt = resolveOpenShiftStartAt(options.approvedEvents);
+  const continuable = isContinuableOpenShift({
+    openWorkDate,
+    calendarWorkDate: options.calendarWorkDate,
+    openShiftStartAt,
+    occurredAt: options.nowIso,
+  });
+  const openStartMs = openShiftStartAt ? new Date(openShiftStartAt).getTime() : null;
+  const pendingMs = pendingAt ? new Date(pendingAt).getTime() : null;
+
+  if (
+    openStartMs != null &&
+    pendingMs != null &&
+    openStartMs > pendingMs
+  ) {
+    return [];
+  }
+
+  if (pendingWorkDate === options.calendarWorkDate) {
+    return [active];
+  }
+
+  if (!continuable || !openWorkDate) {
+    return [];
+  }
+
+  if (pendingWorkDate === openWorkDate) {
+    return [active];
+  }
+
+  if (pendingMs != null && openStartMs != null && pendingMs >= openStartMs) {
+    return [active];
+  }
+
+  return [];
+}
+
 export function hasCalendarDayOpenPunch(input: {
   approvedEvents: HorodateurPhase1EventRecord[];
   pendingEvents?: HorodateurPhase1EventRecord[];
@@ -106,8 +210,10 @@ export function hasCalendarDayOpenPunch(input: {
   if (input.approvedEvents.some((event) => isCalendarDayPunchIn(event, input.calendarWorkDate))) {
     return true;
   }
-  return (input.pendingEvents ?? []).some((event) =>
-    isCalendarDayPunchIn(event, input.calendarWorkDate)
+  return (input.pendingEvents ?? []).some(
+    (event) =>
+      isCalendarDayPunchIn(event, input.calendarWorkDate) &&
+      !isAutomaticMissingPendingPunchIn(event)
   );
 }
 
@@ -120,7 +226,8 @@ export function isOperationalQuarterActive(
 export function selectCalendarDayStateEvents(
   approvedEvents: HorodateurPhase1EventRecord[],
   pendingOperationalEvents: HorodateurPhase1EventRecord[],
-  calendarWorkDate: string
+  calendarWorkDate: string,
+  nowIso?: string
 ): HorodateurPhase1EventRecord[] {
   const approvedToday = approvedEvents.filter(
     (event) => eventWorkDate(event) === calendarWorkDate
@@ -128,7 +235,8 @@ export function selectCalendarDayStateEvents(
   return buildOperationalStateEvents(
     approvedToday,
     pendingOperationalEvents,
-    calendarWorkDate
+    calendarWorkDate,
+    { nowIso, shiftContextEvents: approvedEvents }
   );
 }
 
@@ -141,13 +249,16 @@ export function resolveLivePreferredOperationalState(options: {
   pendingOperationalEvents: HorodateurPhase1EventRecord[];
   calendarWorkDate: string;
   ignorePaidBreakPunches?: boolean;
+  nowIso?: string;
 }): HorodateurOperationalStateResult {
   const ignorePaidBreakPunches = options.ignorePaidBreakPunches ?? false;
+  const nowIso = options.nowIso;
   const calendarState = computeStateFromEventTimeline(
     selectCalendarDayStateEvents(
       options.approvedEvents,
       options.pendingOperationalEvents,
-      options.calendarWorkDate
+      options.calendarWorkDate,
+      nowIso
     ),
     { ignorePaidBreakPunches }
   );
@@ -161,7 +272,8 @@ export function resolveLivePreferredOperationalState(options: {
     buildOperationalStateEvents(
       options.approvedEvents,
       options.pendingOperationalEvents,
-      options.calendarWorkDate
+      options.calendarWorkDate,
+      { nowIso }
     ),
     { ignorePaidBreakPunches }
   );
