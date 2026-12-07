@@ -44,6 +44,7 @@ export type EmployeePunchSnapshot = {
     hasOpenShiftAccrual: boolean;
     pendingPunchBlocksAccrual: boolean;
     openShiftSafetyCapReached: boolean;
+    uncertainUnpaidLunchMinutes: number;
     computedAt: string;
   } | null;
   currentState: {
@@ -171,6 +172,8 @@ function normalizeTodayTimeDisplay(
     hasOpenShiftAccrual: Boolean(raw.hasOpenShiftAccrual),
     pendingPunchBlocksAccrual: Boolean(raw.pendingPunchBlocksAccrual),
     openShiftSafetyCapReached: Boolean(raw.openShiftSafetyCapReached),
+    uncertainUnpaidLunchMinutes:
+      typeof raw.uncertainUnpaidLunchMinutes === "number" ? raw.uncertainUnpaidLunchMinutes : 0,
     computedAt: typeof raw.computedAt === "string" ? raw.computedAt : new Date().toISOString(),
   };
 }

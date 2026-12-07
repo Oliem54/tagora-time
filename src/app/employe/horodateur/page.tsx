@@ -113,6 +113,7 @@ type TodayTimeDisplay = {
   openShiftSafetyCapReached: boolean;
   openShiftSafetyCapAt: string | null;
   openShiftElapsedMinutes: number;
+  uncertainUnpaidLunchMinutes: number;
   computedAt: string;
 };
 
@@ -213,6 +214,10 @@ function normalizeTodayTimeDisplay(raw: unknown): TodayTimeDisplay | null {
       typeof source.openShiftSafetyCapAt === "string" ? source.openShiftSafetyCapAt : null,
     openShiftElapsedMinutes:
       typeof source.openShiftElapsedMinutes === "number" ? source.openShiftElapsedMinutes : 0,
+    uncertainUnpaidLunchMinutes:
+      typeof source.uncertainUnpaidLunchMinutes === "number"
+        ? source.uncertainUnpaidLunchMinutes
+        : 0,
     computedAt: typeof source.computedAt === "string" ? source.computedAt : new Date().toISOString(),
   };
 }
@@ -1846,6 +1851,12 @@ export default function EmployeHorodateurPage() {
             {todayTimeDisplay?.pendingPunchBlocksAccrual ? (
               <p className="tagora-note" style={{ marginTop: 8, marginBottom: 0, lineHeight: 1.45 }}>
                 Un pointage attend l&apos;approbation. Le temps affiché ne progresse plus jusqu&apos;à la validation.
+              </p>
+            ) : null}
+            {(todayTimeDisplay?.uncertainUnpaidLunchMinutes ?? 0) > 0 ? (
+              <p className="tagora-note" style={{ marginTop: 8, marginBottom: 0, lineHeight: 1.45 }}>
+                Dîner non confirmé : {formatMinutes(todayTimeDisplay?.uncertainUnpaidLunchMinutes ?? 0)} non payées.
+                Ce temps reste incertain : il n&apos;est ni dans le provisoire ni dans l&apos;officiel.
               </p>
             ) : null}
             {todayTimeDisplay?.openShiftWorkDateMismatch &&

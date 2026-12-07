@@ -157,6 +157,11 @@ export default function HorodateurEmployeeCard({
               ? "Provisoire. Le total payé est confirmé à la sortie."
               : `Officiel : ${formatMinutes(officialTodayMinutes)}`}
           </span>
+          {(punch.snapshot?.todayTimeDisplay?.uncertainUnpaidLunchMinutes ?? 0) > 0 ? (
+            <span className="ui-text-muted">
+              Dîner non confirmé : {formatMinutes(punch.snapshot?.todayTimeDisplay?.uncertainUnpaidLunchMinutes ?? 0)} non payées, hors du provisoire.
+            </span>
+          ) : null}
         </AppCard>
 
         <AppCard tone="muted" className="ui-stack-xs">

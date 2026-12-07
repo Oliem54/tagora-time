@@ -356,6 +356,8 @@ export type HorodateurPhase1TodayTimeDisplay = {
   openShiftSafetyCapReached: boolean;
   openShiftSafetyCapAt: string | null;
   openShiftElapsedMinutes: number;
+  /** Minutes du dîner automatique non confirmé, exclues du provisoire et de l'officiel. */
+  uncertainUnpaidLunchMinutes: number;
   computedAt: string;
 };
 

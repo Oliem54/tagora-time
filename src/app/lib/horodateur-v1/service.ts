@@ -103,7 +103,11 @@ import {
   resolveLivePreferredOperationalState,
   resolveOperationalWorkDate,
 } from "./operational-state.shared";
-import { isAutomaticMissingPendingPunchOut } from "./recompute-current-state.shared";
+import {
+  isAutomaticMissingPendingEvent,
+  isAutomaticMissingPendingPunchOut,
+  selectDeterminingDisplayEvent,
+} from "./recompute-current-state.shared";
 import {
   isUrgentHorodateurIncident,
   shouldGrandfatherHistoricalAlert,
@@ -3997,6 +4001,106 @@ function sortEventsByOccurredAt(events: HorodateurPhase1EventRecord[]) {
   });
 }
 
+function resolveAutomaticUnpaidLunchWindow(options: {
+  employee: HorodateurPhase1EmployeeProfile;
+  pendingEvents: HorodateurPhase1EventRecord[];
+  approvedMealAlreadyApplied: boolean;
+}): { start: string; end: string } | null {
+  if (options.employee.lunchPaid || options.approvedMealAlreadyApplied) {
+    return null;
+  }
+
+  const automaticMeals = options.pendingEvents.filter((event) => {
+    if (!isAutomaticMissingPendingEvent(event)) {
+      return false;
+    }
+    const canonical = toCanonicalEventType(event.event_type);
+    return canonical === "meal_start" || canonical === "meal_end";
+  });
+  const mealStarts = automaticMeals
+    .filter((event) => toCanonicalEventType(event.event_type) === "meal_start")
+    .map((event) => getEventOccurredAt(event))
+    .filter((value): value is string => Boolean(value))
+    .sort();
+  const mealStart = mealStarts[0];
+  if (!mealStart) {
+    return null;
+  }
+
+  const mealEnds = automaticMeals
+    .filter((event) => toCanonicalEventType(event.event_type) === "meal_end")
+    .map((event) => getEventOccurredAt(event))
+    .filter((value): value is string => Boolean(value))
+    .filter((value) => Date.parse(value) > Date.parse(mealStart))
+    .sort();
+  const mealEnd = mealEnds[mealEnds.length - 1];
+  if (mealEnd) {
+    return { start: mealStart, end: mealEnd };
+  }
+
+  const lunchMinutes = Math.max(0, options.employee.lunchMinutes || 0);
+  if (lunchMinutes <= 0) {
+    return null;
+  }
+  return {
+    start: mealStart,
+    end: new Date(Date.parse(mealStart) + lunchMinutes * 60_000).toISOString(),
+  };
+}
+
+function splitOpenSegmentAroundUncertainLunch(
+  segmentStart: string,
+  segmentEnd: string,
+  window: { start: string; end: string } | null
+): { kept: number; excluded: number; insideWindow: boolean } {
+  if (!window) {
+    return {
+      kept: diffMinutes(segmentStart, segmentEnd),
+      excluded: 0,
+      insideWindow: false,
+    };
+  }
+
+  const startMs = Date.parse(segmentStart);
+  const endMs = Date.parse(segmentEnd);
+  const windowStartMs = Date.parse(window.start);
+  const windowEndMs = Date.parse(window.end);
+  if (
+    ![startMs, endMs, windowStartMs, windowEndMs].every(Number.isFinite) ||
+    windowEndMs <= windowStartMs
+  ) {
+    return {
+      kept: diffMinutes(segmentStart, segmentEnd),
+      excluded: 0,
+      insideWindow: false,
+    };
+  }
+
+  const overlapStart = Math.max(startMs, windowStartMs);
+  const overlapEnd = Math.min(endMs, windowEndMs);
+  if (overlapEnd <= overlapStart) {
+    return {
+      kept: diffMinutes(segmentStart, segmentEnd),
+      excluded: 0,
+      insideWindow: false,
+    };
+  }
+
+  const keptLeft =
+    overlapStart > startMs
+      ? diffMinutes(segmentStart, new Date(overlapStart).toISOString())
+      : 0;
+  const keptRight =
+    endMs > overlapEnd
+      ? diffMinutes(new Date(overlapEnd).toISOString(), segmentEnd)
+      : 0;
+  return {
+    kept: keptLeft + keptRight,
+    excluded: diffMinutes(new Date(overlapStart).toISOString(), new Date(overlapEnd).toISOString()),
+    insideWindow: endMs >= windowStartMs && endMs < windowEndMs,
+  };
+}
+
 /** Fin/pause/repas en attente : le live ne doit pas depasser l'horodatage soumis. */
 const PENDING_LIVE_ACCRUAL_CAP_EVENT_TYPES = new Set([
   "punch_out",
@@ -4011,7 +4115,10 @@ function getLatestPendingLiveAccrualCapAt(
   let latestMs = -1;
 
   for (const event of pendingOperationalEvents) {
-    if (isAutomaticMissingPendingPunchOut(event)) {
+    if (
+      isAutomaticMissingPendingPunchOut(event) ||
+      isAutomaticMissingPendingEvent(event)
+    ) {
       continue;
     }
     const canonical = toCanonicalEventType(event.event_type);
@@ -4101,6 +4208,7 @@ export function computeTodayLiveShiftDisplayMinutes(options: {
   let dinnerStartAt: string | null = null;
   let unpaidBreakMinutes = 0;
   let unpaidLunchMinutes = 0;
+  let approvedMealSeen = false;
   let workedMinutes = 0;
   let state: HorodateurPhase1StateKind = "hors_quart";
 
@@ -4168,6 +4276,7 @@ export function computeTodayLiveShiftDisplayMinutes(options: {
         workedMinutes += diffMinutes(workSegmentStartAt, eventOccurredAt);
         workSegmentStartAt = null;
         dinnerStartAt = eventOccurredAt;
+        approvedMealSeen = true;
         state = "en_diner";
       }
       continue;
@@ -4202,6 +4311,7 @@ export function computeTodayLiveShiftDisplayMinutes(options: {
         }
       } else if (state === "en_diner" && dinnerStartAt) {
         const duration = diffMinutes(dinnerStartAt, eventOccurredAt);
+        approvedMealSeen = true;
         if (!options.employee.lunchPaid) {
           unpaidLunchMinutes += duration;
         }
@@ -4222,6 +4332,8 @@ export function computeTodayLiveShiftDisplayMinutes(options: {
     state === "en_quart" &&
     workSegmentStartAt;
 
+  let uncertainUnpaidLunchMinutes = 0;
+  let accrualPausedForUncertainLunch = false;
   if (canAccrueOpenSegment && workSegmentStartAt) {
     const accrualEndIso = resolveLiveAccrualEndIso({
       nowIso,
@@ -4229,7 +4341,18 @@ export function computeTodayLiveShiftDisplayMinutes(options: {
       pendingCapAt: pendingLiveAccrualCapAt,
     });
     if (new Date(accrualEndIso).getTime() > new Date(workSegmentStartAt).getTime()) {
-      workedMinutes += diffMinutes(workSegmentStartAt, accrualEndIso);
+      const split = splitOpenSegmentAroundUncertainLunch(
+        workSegmentStartAt,
+        accrualEndIso,
+        resolveAutomaticUnpaidLunchWindow({
+          employee: options.employee,
+          pendingEvents: pendingOperationalToday,
+          approvedMealAlreadyApplied: approvedMealSeen,
+        })
+      );
+      workedMinutes += split.kept;
+      uncertainUnpaidLunchMinutes = split.excluded;
+      accrualPausedForUncertainLunch = split.insideWindow;
     }
   }
 
@@ -4245,7 +4368,7 @@ export function computeTodayLiveShiftDisplayMinutes(options: {
     officialPayableMinutes,
     livePayableMinutes,
     liveWorkedMinutes,
-    hasOpenShiftAccrual: Boolean(canAccrueOpenSegment),
+    hasOpenShiftAccrual: Boolean(canAccrueOpenSegment) && !accrualPausedForUncertainLunch,
     hasPendingOperationalPunchToday,
     pendingPunchBlocksAccrual,
     openShiftWorkDateMismatch,
@@ -4253,6 +4376,7 @@ export function computeTodayLiveShiftDisplayMinutes(options: {
     openShiftSafetyCapReached,
     openShiftSafetyCapAt,
     openShiftElapsedMinutes,
+    uncertainUnpaidLunchMinutes,
     computedAt: nowIso,
   };
 }
@@ -4493,14 +4617,23 @@ export async function listDirectionLiveBoard(options?: {
         allApprovedEvents,
       });
 
+      const determiningEvent = selectDeterminingDisplayEvent(eventsToday, {
+        shiftClosed:
+          resolvedCurrentState.current_state === "termine" ||
+          Boolean(resolvedTodayShift.shift_end_at),
+      });
       return {
         employeeId: employee.employeeId,
         fullName: employee.fullName,
         email: employee.email,
         primaryCompany: employee.primaryCompany,
         currentState: resolvedCurrentState.current_state ?? "hors_quart",
-        lastEventAt: resolvedCurrentState.last_event_at ?? null,
-        lastEventType: resolvedCurrentState.last_event_type ?? null,
+        lastEventAt: determiningEvent
+          ? getEventOccurredAt(determiningEvent)
+          : resolvedCurrentState.last_event_at ?? null,
+        lastEventType: determiningEvent
+          ? determiningEvent.event_type
+          : resolvedCurrentState.last_event_type ?? null,
         todayShift: resolvedTodayShift,
         todayTimeDisplay,
         workedMinutes: todayTimeDisplay.liveWorkedMinutes,

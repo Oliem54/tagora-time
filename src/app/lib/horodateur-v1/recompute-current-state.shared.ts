@@ -85,11 +85,11 @@ function isStateBearing(event: RecomputeCurrentStateEvent, pausePaid: boolean) {
 }
 
 /**
- * Fin créée par l'escalade des punchs manquants. Elle reste en attente et ne
- * doit pas fermer l'état opérationnel, contrairement à une sortie employé
- * déjà soumise (par exemple quart trop long).
+ * Placeholder créé par l'escalade des punchs manquants. Il reste en attente.
+ * Ce n'est pas un pointage employé soumis, et il ne doit ni fermer le quart
+ * ni plafonner le temps provisoire.
  */
-function isAutomaticMissingPendingEvent(event: {
+export function isAutomaticMissingPendingEvent(event: {
   status?: string | null;
   sourceKind?: string | null;
   source_kind?: string | null;
@@ -173,6 +173,73 @@ function stateFromEventType(eventType: string): RecomputeCurrentStateKind {
     return "termine";
   }
   return "hors_quart";
+}
+
+const DETERMINING_EXIT_EVENT_TYPES = new Set([
+  "quart_fin",
+  "punch_out",
+  "clock_out",
+  "shift_end",
+]);
+
+function displayEventOccurredAt(event: {
+  occurredAt?: string | null;
+  occurred_at?: string | null;
+  eventTime?: string | null;
+  event_time?: string | null;
+}) {
+  return event.occurredAt ?? event.occurred_at ?? event.eventTime ?? event.event_time ?? null;
+}
+
+/**
+ * Libellé du dernier événement. Un placeholder automatique en attente n'est
+ * jamais l'événement déterminant. Sur un quart terminé, la sortie employé
+ * approuvée reste déterminante même si un dîner automatique est plus tardif.
+ * Cette sélection ne change pas le statut des événements.
+ */
+export function selectDeterminingDisplayEvent<
+  T extends {
+    eventType?: string | null;
+    event_type?: string | null;
+    status?: string | null;
+    occurredAt?: string | null;
+    occurred_at?: string | null;
+    eventTime?: string | null;
+    event_time?: string | null;
+    sourceKind?: string | null;
+    source_kind?: string | null;
+    actorRole?: string | null;
+    actor_role?: string | null;
+  },
+>(events: T[], options: { shiftClosed: boolean }): T | null {
+  const ordered = events
+    .filter((event) => displayEventOccurredAt(event))
+    .slice()
+    .sort((left, right) => {
+      const leftMs = Date.parse(displayEventOccurredAt(left) ?? "");
+      const rightMs = Date.parse(displayEventOccurredAt(right) ?? "");
+      return leftMs - rightMs;
+    });
+
+  if (options.shiftClosed) {
+    const realExit = ordered.filter((event) => {
+      const eventType = event.eventType ?? event.event_type ?? "";
+      const status = event.status ?? "";
+      return (
+        DETERMINING_EXIT_EVENT_TYPES.has(eventType) &&
+        (status === "normal" || status === "approuve") &&
+        !isAutomaticMissingPendingEvent(event)
+      );
+    });
+    if (realExit.length > 0) {
+      return realExit[realExit.length - 1];
+    }
+  }
+
+  const confirmed = ordered.filter(
+    (event) => event.status !== "refuse" && !isAutomaticMissingPendingEvent(event)
+  );
+  return confirmed.length > 0 ? confirmed[confirmed.length - 1] : null;
 }
 
 function compareLatest(left: RecomputeCurrentStateEvent, right: RecomputeCurrentStateEvent) {

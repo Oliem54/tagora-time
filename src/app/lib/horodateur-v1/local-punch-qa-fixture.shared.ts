@@ -97,6 +97,7 @@ export function buildLocalPunchQaPayload(state: LocalPunchQaState, nowMs: number
     openShiftSafetyCapReached: false,
     openShiftSafetyCapAt: null,
     openShiftElapsedMinutes: open ? OPEN_SHIFT_BASE_MINUTES : 0,
+    uncertainUnpaidLunchMinutes: 0,
     computedAt,
   };
   const weeklyProjection = {

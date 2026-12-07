@@ -85,6 +85,7 @@ type LiveRow = {
     openShiftWorkDateMismatch: boolean;
     openShiftWorkDate: string | null;
     openShiftSafetyCapReached?: boolean;
+    uncertainUnpaidLunchMinutes?: number;
   } | null;
 };
 
@@ -218,6 +219,11 @@ function collectLiveShiftHints(row: LiveRow): string[] {
   if (row.todayTimeDisplay?.openShiftWorkDateMismatch) {
     hints.push(
       `Quart encore ouvert depuis le ${row.todayTimeDisplay.openShiftWorkDate ?? "jour précédent"}`
+    );
+  }
+  if ((row.todayTimeDisplay?.uncertainUnpaidLunchMinutes ?? 0) > 0) {
+    hints.push(
+      `Dîner non confirmé : ${formatMinutes(row.todayTimeDisplay?.uncertainUnpaidLunchMinutes ?? 0)} non payées, hors du temps provisoire`
     );
   }
   if (row.todayTimeDisplay?.pendingPunchBlocksAccrual) {
@@ -475,6 +481,10 @@ function normalizeLiveRow(raw: unknown): LiveRow {
             ? timeDisplayRaw.openShiftWorkDate
             : null,
         openShiftSafetyCapReached: Boolean(timeDisplayRaw.openShiftSafetyCapReached),
+        uncertainUnpaidLunchMinutes:
+          typeof timeDisplayRaw.uncertainUnpaidLunchMinutes === "number"
+            ? timeDisplayRaw.uncertainUnpaidLunchMinutes
+            : 0,
       }
     : null;
 

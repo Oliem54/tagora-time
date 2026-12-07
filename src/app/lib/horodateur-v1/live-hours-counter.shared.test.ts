@@ -8,6 +8,7 @@ import type {
   HorodateurPhase1ShiftRecord,
 } from "@/app/lib/horodateur-v1/types";
 import { selectLiveHoursCounter } from "@/app/lib/employee-punch-guidance.shared";
+import { selectDeterminingDisplayEvent } from "@/app/lib/horodateur-v1/recompute-current-state.shared";
 
 vi.mock("server-only", () => ({}));
 
@@ -254,6 +255,216 @@ describe("live hours counter", () => {
       now: PLUS_60,
     });
     expect(duplicate.livePayableMinutes).toBe(60);
+  });
+
+  it("keeps an open shift moving when the only meal and exit are automatic placeholders", () => {
+    const pending = [
+      event({
+        id: "auto-meal-start",
+        event_type: "dinner_debut",
+        status: "en_attente",
+        occurred_at: "2026-12-07T17:00:00.000Z",
+        source_kind: "automatique",
+        actor_role: "systeme",
+      }),
+      event({
+        id: "auto-meal-end",
+        event_type: "dinner_fin",
+        status: "en_attente",
+        occurred_at: "2026-12-07T17:30:00.000Z",
+        source_kind: "automatique",
+        actor_role: "systeme",
+      }),
+      event({
+        id: "auto-out",
+        event_type: "quart_fin",
+        status: "en_attente",
+        occurred_at: "2026-12-07T20:30:00.000Z",
+        source_kind: "automatique",
+        actor_role: "systeme",
+      }),
+    ];
+    const live = display({
+      now: "2026-12-07T22:00:00.000Z",
+      pending,
+    });
+    expect(live.officialPayableMinutes).toBe(0);
+    expect(live.livePayableMinutes).toBe(570);
+    expect(live.liveWorkedMinutes).toBe(570);
+    expect(live.uncertainUnpaidLunchMinutes).toBe(30);
+    expect(live.pendingPunchBlocksAccrual).toBe(false);
+    expect(live.hasOpenShiftAccrual).toBe(true);
+    expect(pending.map((item) => item.status)).toEqual(["en_attente", "en_attente", "en_attente"]);
+    const openEvents = [
+      event({ id: "in", event_type: "quart_debut", status: "normal", occurred_at: ARRIVAL }),
+      ...pending,
+    ];
+    expect(selectDeterminingDisplayEvent(openEvents, { shiftClosed: false })?.id).toBe("in");
+    const shown = selectLiveHoursCounter({
+      currentState: "en_quart",
+      nowMs: Date.parse("2026-12-07T22:00:00.000Z"),
+      officialStoredMinutes: 0,
+      live,
+    });
+    expect(shown).toEqual({ minutes: 570, provisional: true });
+  });
+
+  it("does not accrue through an automatic unpaid lunch window that is still open", () => {
+    const live = display({
+      now: "2026-12-07T17:15:00.000Z",
+      pending: [
+        event({
+          id: "auto-meal-start",
+          event_type: "dinner_debut",
+          status: "en_attente",
+          occurred_at: "2026-12-07T17:00:00.000Z",
+          source_kind: "automatique",
+        }),
+        event({
+          id: "auto-meal-end",
+          event_type: "dinner_fin",
+          status: "en_attente",
+          occurred_at: "2026-12-07T17:30:00.000Z",
+          source_kind: "automatique",
+        }),
+      ],
+    });
+    expect(live.livePayableMinutes).toBe(300);
+    expect(live.uncertainUnpaidLunchMinutes).toBe(15);
+    expect(live.officialPayableMinutes).toBe(0);
+    expect(live.hasOpenShiftAccrual).toBe(false);
+    expect(live.pendingPunchBlocksAccrual).toBe(false);
+  });
+
+  it("does not deduct the automatic lunch twice when the meal is already confirmed and unpaid", () => {
+    const mealStart = "2026-12-07T16:00:00.000Z";
+    const mealEnd = "2026-12-07T16:30:00.000Z";
+    const afterReturn = "2026-12-07T16:40:00.000Z";
+    const live = display({
+      approved: [
+        event({ id: "in", event_type: "quart_debut", status: "normal", occurred_at: ARRIVAL }),
+        event({ id: "meal-start", event_type: "dinner_debut", status: "normal", occurred_at: mealStart }),
+        event({ id: "meal-end", event_type: "dinner_fin", status: "normal", occurred_at: mealEnd }),
+      ],
+      pending: [
+        event({
+          id: "auto-meal-start",
+          event_type: "dinner_debut",
+          status: "en_attente",
+          occurred_at: mealStart,
+          source_kind: "automatique",
+        }),
+        event({
+          id: "auto-meal-end",
+          event_type: "dinner_fin",
+          status: "en_attente",
+          occurred_at: mealEnd,
+          source_kind: "automatique",
+        }),
+      ],
+      now: afterReturn,
+      current: "en_quart",
+    });
+    expect(live.livePayableMinutes).toBe(250);
+    expect(live.uncertainUnpaidLunchMinutes).toBe(0);
+    expect(live.officialPayableMinutes).toBe(0);
+  });
+
+  it("still caps the provisional counter on an employee-submitted pending meal", () => {
+    const pendingMeal = event({
+      id: "employee-meal",
+      event_type: "dinner_debut",
+      status: "en_attente",
+      occurred_at: PLUS_60,
+      source_kind: "employe",
+      actor_role: "employe",
+    });
+    const live = display({
+      pending: [pendingMeal],
+      now: "2026-12-07T15:00:00.000Z",
+    });
+    expect(live.livePayableMinutes).toBe(60);
+    expect(live.pendingPunchBlocksAccrual).toBe(true);
+    expect(live.uncertainUnpaidLunchMinutes).toBe(0);
+    expect(pendingMeal.status).toBe("en_attente");
+  });
+
+  it("keeps paid breaks inside the provisional total when no break was punched", () => {
+    const live = display({
+      now: "2026-12-07T22:00:00.000Z",
+      pending: [
+        event({
+          id: "auto-meal-start",
+          event_type: "dinner_debut",
+          status: "en_attente",
+          occurred_at: "2026-12-07T17:00:00.000Z",
+          source_kind: "automatique",
+        }),
+        event({
+          id: "auto-meal-end",
+          event_type: "dinner_fin",
+          status: "en_attente",
+          occurred_at: "2026-12-07T17:30:00.000Z",
+          source_kind: "automatique",
+        }),
+      ],
+    });
+    expect(employee.pausePaid).toBe(true);
+    expect(employee.pauseMinutes).toBe(15);
+    expect(live.livePayableMinutes).toBe(570);
+  });
+
+  it("keeps Patrick's official total and shows the real exit before a later automatic dinner end", () => {
+    const punchIn = "2026-12-07T11:26:01.000Z";
+    const punchOut = "2026-12-07T17:01:08.000Z";
+    const automaticDinnerEnd = event({
+      id: "auto-meal-end",
+      event_type: "dinner_fin",
+      status: "en_attente",
+      occurred_at: "2026-12-07T17:30:00.000Z",
+      source_kind: "automatique",
+      actor_role: "systeme",
+    });
+    const realExit = event({
+      id: "out",
+      event_type: "quart_fin",
+      status: "normal",
+      occurred_at: punchOut,
+      source_kind: "employe",
+    });
+    const events = [
+      event({
+        id: "in",
+        event_type: "quart_debut",
+        status: "normal",
+        occurred_at: punchIn,
+        source_kind: "employe",
+      }),
+      event({
+        id: "auto-meal-start",
+        event_type: "dinner_debut",
+        status: "en_attente",
+        occurred_at: "2026-12-07T17:00:00.000Z",
+        source_kind: "automatique",
+      }),
+      realExit,
+      automaticDinnerEnd,
+    ];
+    const live = display({
+      approved: [events[0], realExit],
+      pending: [events[1], automaticDinnerEnd],
+      now: "2026-12-07T22:00:00.000Z",
+      current: "termine",
+      storedPayable: 331,
+      profile: { ...employee, scheduleStart: "06:30", scheduleEnd: "15:00" },
+    });
+    expect(live.officialPayableMinutes).toBe(331);
+    expect(live.livePayableMinutes).toBe(331);
+    expect(live.uncertainUnpaidLunchMinutes).toBe(0);
+    expect(live.hasOpenShiftAccrual).toBe(false);
+    expect(automaticDinnerEnd.status).toBe("en_attente");
+    expect(selectDeterminingDisplayEvent(events, { shiftClosed: true })?.id).toBe("out");
+    expect(selectDeterminingDisplayEvent(events, { shiftClosed: false })?.id).toBe("out");
   });
 
   it("keeps the employee read path from rewriting the open shift", () => {
