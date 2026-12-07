@@ -13,6 +13,8 @@ import {
   type HororaSupervisorTargetScope,
 } from "@/app/lib/auth/horora-supervisor-grant.shared";
 import { readEmployeSupervisorTimeAccess } from "@/app/lib/auth/horora-supervisor-grant.server";
+import { lookupHororaPersonalPunchGrants } from "@/app/lib/auth/horora-personal-punch-grant.server";
+import { evaluateHororaPersonalPunchGrant } from "@/app/lib/auth/horora-personal-punch-grant.shared";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import {
   getAuthenticatedRequestUser,
@@ -312,12 +314,20 @@ export async function requireEmployeeHorodateurAccess(
 ) {
   const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
 
-  const clockAllowed =
+  const employeClockAllowed =
+    role === "employe" &&
     hororaPortalRoleAllows(role, capability) &&
     (capability !== "punch_in_out" ||
       hororaPortalRoleAllows(role, "punch_break_meal"));
+  const directionPersonalPunchCandidate =
+    role === "direction" &&
+    (capability === "punch_in_out" || capability === "punch_break_meal");
 
-  if (!user || role !== "employe" || !clockAllowed) {
+  if (
+    !user ||
+    (role !== "employe" && !directionPersonalPunchCandidate) ||
+    (role === "employe" && !employeClockAllowed)
+  ) {
     return {
       ok: false as const,
       response: buildHorodateurValidationErrorResponse({
@@ -328,7 +338,7 @@ export async function requireEmployeeHorodateurAccess(
     };
   }
 
-  if (!hasUserPermission(user, "terrain", role)) {
+  if (role === "employe" && !hasUserPermission(user, "terrain", role)) {
     return {
       ok: false as const,
       response: buildHorodateurValidationErrorResponse({
@@ -365,6 +375,37 @@ export async function requireEmployeeHorodateurAccess(
         }),
       };
     }
+
+    if (directionPersonalPunchCandidate) {
+      const lookup = await lookupHororaPersonalPunchGrants(user.id);
+      const decision = evaluateHororaPersonalPunchGrant({
+        portalRole: role,
+        capability,
+        callerAuthUserId: user.id,
+        sessionOrganizationId: organizationId ?? null,
+        employee: {
+          authUserId: employee.authUserId,
+          organizationId: employee.organizationId,
+          organizationCompanyId: employee.organizationCompanyId,
+          primaryCompany: employee.primaryCompany,
+          active: employee.active,
+        },
+        grants: lookup.ok ? lookup.rows : [],
+        lookupFailed: lookup.ok ? null : lookup.reason,
+        nowIso: new Date().toISOString(),
+      });
+      if (!decision.allowed) {
+        return {
+          ok: false as const,
+          response: buildHorodateurValidationErrorResponse({
+            error: "Acces refuse.",
+            code: "forbidden",
+            status: 403,
+          }),
+        };
+      }
+    }
+
     return {
       ok: true as const,
       user,
