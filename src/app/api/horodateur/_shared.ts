@@ -15,6 +15,7 @@ import {
 import { readEmployeSupervisorTimeAccess } from "@/app/lib/auth/horora-supervisor-grant.server";
 import { lookupHororaPersonalPunchGrants } from "@/app/lib/auth/horora-personal-punch-grant.server";
 import { evaluateHororaPersonalPunchGrant } from "@/app/lib/auth/horora-personal-punch-grant.shared";
+import { evaluateHororaApprovalQueueAccess } from "@/app/lib/auth/horora-approval-queue-access.shared";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import {
   getAuthenticatedRequestUser,
@@ -477,6 +478,16 @@ export async function requireDirectionHorodateurAccess(
     (role === "employe" && scopedAccess.source === "supervisor_grant");
   // H4 membership role is authoritative for Admin bypass (not JWT alone).
   const hasTerrainPermission = hasUserPermission(authenticated.user, "terrain", role);
+  const approvalQueue =
+    capability === "approve_anomalies"
+      ? evaluateHororaApprovalQueueAccess({
+          portalRole: role,
+          capability,
+          scopedAllowed: hasDirectionAccess,
+          terrainPermission: hasTerrainPermission,
+          sessionOrganizationId: authenticated.organizationId,
+        })
+      : null;
   const isDev = process.env.NODE_ENV !== "production";
   const cookieValue = getCookieToken(req);
 
@@ -487,9 +498,11 @@ export async function requireDirectionHorodateurAccess(
     directionCheck: hasDirectionAccess,
     reason: !authenticated.user
       ? directionResolution.debug.apiBlockReason ?? "authenticated_user_missing"
-      : !hasDirectionAccess
-        ? directionResolution.debug.apiBlockReason ?? "direction_role_missing"
-        : !hasTerrainPermission
+      : !hasDirectionAccess || approvalQueue?.allowed === false
+        ? approvalQueue?.code ??
+          directionResolution.debug.apiBlockReason ??
+          "direction_role_missing"
+        : capability !== "approve_anomalies" && !hasTerrainPermission
           ? "terrain_permission_missing"
           : null,
     auth: {
@@ -518,19 +531,19 @@ export async function requireDirectionHorodateurAccess(
     };
   }
 
-  if (!hasDirectionAccess) {
+  if (!hasDirectionAccess || approvalQueue?.allowed === false) {
     return {
       ok: false as const,
       response: buildHorodateurValidationErrorResponse({
         error: "Acces refuse.",
-        code: "forbidden",
+        code: approvalQueue?.code ?? "forbidden",
         status: 403,
         ...(isDev ? { details: JSON.stringify(debug) } : {}),
       }),
     };
   }
 
-  if (!hasTerrainPermission) {
+  if (capability !== "approve_anomalies" && !hasTerrainPermission) {
     return {
       ok: false as const,
       response: buildHorodateurValidationErrorResponse({

@@ -22,6 +22,7 @@ import SecondaryButton from "@/app/components/ui/SecondaryButton";
 import SectionCard from "@/app/components/ui/SectionCard";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { hororaPortalRoleAllows } from "@/app/lib/auth/horora-role-model.shared";
 import {
   isStaffRetroCorrectionException,
   type StaffRetroForgottenEventType,
@@ -624,6 +625,8 @@ function normalizePendingException(raw: unknown): PendingException | null {
 export default function DirectionHorodateurPage() {
   const { loading: accessLoading, hasPermission, role } = useCurrentAccess();
   const canUseTerrain = hasPermission("terrain");
+  const canApproveAnomalies = hororaPortalRoleAllows(role, "approve_anomalies");
+  const canOpenHorodateur = canApproveAnomalies || canUseTerrain;
   const isAdmin = role === "admin";
 
   const [loading, setLoading] = useState(true);
@@ -790,9 +793,13 @@ export default function DirectionHorodateurPage() {
       try {
         const result = await withBrokeredSession(async () => {
           const [liveResponse, exceptionsResponse, configResponse] = await Promise.all([
-            fetchHororaNexusSession("/api/direction/horodateur/live"),
+            canUseTerrain
+              ? fetchHororaNexusSession("/api/direction/horodateur/live")
+              : Promise.resolve(new Response(JSON.stringify({ board: [] }), { status: 200 })),
             fetchHororaNexusSession("/api/direction/horodateur/exceptions"),
-            fetchHororaNexusSession("/api/direction/horodateur/notifications/config"),
+            canUseTerrain
+              ? fetchHororaNexusSession("/api/direction/horodateur/notifications/config")
+              : Promise.resolve(new Response(JSON.stringify({}), { status: 200 })),
           ]);
 
           const [livePayload, exceptionsPayload, configPayload] = await Promise.all([
@@ -947,7 +954,7 @@ export default function DirectionHorodateurPage() {
         setRefreshing(false);
       }
     },
-    [withBrokeredSession]
+    [canUseTerrain, withBrokeredSession]
   );
 
   useEffect(() => {
@@ -955,13 +962,13 @@ export default function DirectionHorodateurPage() {
       return;
     }
 
-    if (!canUseTerrain) {
+    if (!canOpenHorodateur) {
       setLoading(false);
       return;
     }
 
     void loadData();
-  }, [accessLoading, canUseTerrain, loadData]);
+  }, [accessLoading, canOpenHorodateur, loadData]);
 
   function patchBoardRow(employeeId: number, payload: DirectionMutationPayload) {
     setBoard((current) =>
@@ -1468,13 +1475,13 @@ export default function DirectionHorodateurPage() {
     );
   }
 
-  if (!canUseTerrain) {
+  if (!canOpenHorodateur) {
     return (
       <HorodateurDirectionPageShell
         active="live"
         subtitle="Supervision live des présences et des exceptions."
       >
-        <SectionCard title="Accès" subtitle="Permission terrain requise." />
+        <SectionCard title="Accès" subtitle="La capacité approve_anomalies est requise." />
       </HorodateurDirectionPageShell>
     );
   }
