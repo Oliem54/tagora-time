@@ -4293,10 +4293,13 @@ export async function getEmployeeDashboardSnapshotByAuthUserId(
     }),
   ]);
 
-  const recomputedState = await recomputeCurrentState(employee.employeeId);
+  const recomputedState = await recomputeCurrentState(employee.employeeId, {
+    persist: false,
+  });
   const recomputedTodayShift = await recomputeShiftForDate(
     employee.employeeId,
-    today
+    today,
+    { persist: false }
   );
 
   const resolvedCurrentState = recomputedState ?? buildEmptyCurrentState(employee);

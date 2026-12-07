@@ -1,3 +1,5 @@
+import { HORODATEUR_OPEN_SHIFT_SAFETY_MAX_ELAPSED_MINUTES } from "@/app/lib/horodateur-v1/rules";
+
 /**
  * Minimal punch guidance required by the HORORA recompute fix on main.
  * Maps the live operational state to the primary punch action, and decides
@@ -120,7 +122,62 @@ export function accrueOpenShiftDisplayMinutes(input: {
   if (!Number.isFinite(computed)) return base;
   const extra = Math.floor((input.nowMs - computed) / 60_000);
   if (extra <= 0) return base;
-  return base + Math.min(extra, 5);
+  return base + Math.min(extra, HORODATEUR_OPEN_SHIFT_SAFETY_MAX_ELAPSED_MINUTES);
+}
+
+const OPEN_SHIFT_DISPLAY_STATES = new Set(["en_quart", "en_pause", "en_diner"]);
+
+export type LiveHoursCounterSelection = {
+  minutes: number;
+  provisional: boolean;
+};
+
+/**
+ * Choisit le chiffre affiché. Le calcul des minutes reste celui du serveur.
+ * Un quart ouvert ne retombe pas sur le total officiel encore à zéro.
+ */
+export function selectLiveHoursCounter(input: {
+  currentState?: string | null;
+  nowMs: number;
+  officialStoredMinutes?: number | null;
+  live?: {
+    officialPayableMinutes?: number;
+    livePayableMinutes?: number;
+    hasOpenShiftAccrual?: boolean;
+    pendingPunchBlocksAccrual?: boolean;
+    openShiftSafetyCapReached?: boolean;
+    openShiftWorkDateMismatch?: boolean;
+    computedAt?: string | null;
+  } | null;
+}): LiveHoursCounterSelection {
+  const state = input.currentState ?? "hors_quart";
+  const live = input.live ?? null;
+  const stored = Math.max(0, input.officialStoredMinutes ?? 0);
+  const official = Math.max(0, live?.officialPayableMinutes ?? stored);
+  const liveMinutes = Math.max(0, live?.livePayableMinutes ?? official);
+  const blocked =
+    live?.pendingPunchBlocksAccrual === true ||
+    live?.openShiftSafetyCapReached === true ||
+    live?.openShiftWorkDateMismatch === true;
+  const open = OPEN_SHIFT_DISPLAY_STATES.has(state);
+
+  if (!open || !live) {
+    return { minutes: official, provisional: false };
+  }
+
+  if (blocked) {
+    return { minutes: liveMinutes, provisional: true };
+  }
+
+  return {
+    minutes: accrueOpenShiftDisplayMinutes({
+      baseMinutes: liveMinutes,
+      computedAt: live.computedAt,
+      nowMs: input.nowMs,
+      accrues: state === "en_quart" && live.hasOpenShiftAccrual === true,
+    }),
+    provisional: true,
+  };
 }
 
 /**

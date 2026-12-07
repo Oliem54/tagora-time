@@ -15,11 +15,11 @@ import { NEXUS_PUBLIC_LOGIN_URL } from "@/app/lib/canonical-domains";
 import { assignHororaModuleLogin } from "@/app/lib/auth/horora-nexus-session.client";
 import { employeePunchRequestInit } from "@/app/lib/employee-punch-session.client";
 import {
-  accrueOpenShiftDisplayMinutes,
   explainEmployeePunchError,
   isOpenShiftState,
   resolveEmployeePunchGuidance,
   resolveEmployeHorodateurPunchOutControl,
+  selectLiveHoursCounter,
 } from "@/app/lib/employee-punch-guidance.shared";
 import {
   employeePunchSuccessMessage,
@@ -933,12 +933,6 @@ export default function EmployeHorodateurPage() {
     todayTimeDisplay?.officialPayableMinutes ??
     snapshot?.todayShift?.payable_minutes ??
     0;
-  const snapshotPayableMinutesToday = todayTimeDisplay?.hasOpenShiftAccrual
-    ? todayTimeDisplay.livePayableMinutes
-    : officialPayableMinutesToday;
-  const todayTimeLabel = todayTimeDisplay?.hasOpenShiftAccrual
-    ? "Temps en cours aujourd'hui"
-    : "Temps payé aujourd'hui";
 
   const loadData = useCallback(async (options?: {
     preserveMessage?: boolean;
@@ -1149,16 +1143,19 @@ export default function EmployeHorodateurPage() {
     snapshot?.currentState.current_state ??
     snapshot?.currentState.status ??
     "hors_quart";
-  const displayedPayableMinutesToday = accrueOpenShiftDisplayMinutes({
-    baseMinutes: snapshotPayableMinutesToday,
-    computedAt: todayTimeDisplay?.computedAt,
+  const dayCounter = selectLiveHoursCounter({
+    currentState: currentStateValue,
     nowMs: displayNowMs,
-    accrues:
-      todayTimeDisplay?.hasOpenShiftAccrual === true &&
-      !todayTimeDisplay.pendingPunchBlocksAccrual &&
-      !todayTimeDisplay.openShiftSafetyCapReached &&
-      currentStateValue === "en_quart",
+    officialStoredMinutes: snapshot?.todayShift?.payable_minutes,
+    live: todayTimeDisplay,
   });
+  const displayedPayableMinutesToday = dayCounter.minutes;
+  const todayTimeLabel = dayCounter.provisional
+    ? "Temps en cours aujourd'hui"
+    : "Temps payé aujourd'hui";
+  const provisionalWeekDelta = dayCounter.provisional
+    ? Math.max(0, displayedPayableMinutesToday - Math.max(0, officialPayableMinutesToday))
+    : 0;
   const isHorsQuart = currentStateValue === "hors_quart";
   const isShiftCompleted = currentStateValue === "termine";
   const pendingPunchOut = snapshot?.pendingPunchOut ?? null;
@@ -1838,10 +1835,9 @@ export default function EmployeHorodateurPage() {
             <div style={{ marginTop: 8, fontSize: 24, fontWeight: 800 }}>
               {formatMinutes(displayedPayableMinutesToday)}
             </div>
-            {todayTimeDisplay?.hasOpenShiftAccrual ? (
+            {dayCounter.provisional ? (
               <p className="tagora-note" style={{ marginTop: 8, marginBottom: 0, lineHeight: 1.45 }}>
-                Temps officiel (quart ouvert) : {formatMinutes(officialPayableMinutesToday)} — finalisé
-                à la sortie. Le temps en cours avance pendant que vous êtes en service.
+                Temps provisoire. Le total payé officiel est confirmé à la sortie.
               </p>
             ) : null}
             {todayTimeDisplay?.pendingPunchBlocksAccrual ? (
@@ -1887,13 +1883,18 @@ export default function EmployeHorodateurPage() {
           <div className="tagora-panel-muted">
             <div className="tagora-label">Progression semaine</div>
             <div style={{ marginTop: 8, fontSize: 24, fontWeight: 800 }}>
-              {formatMinutes(snapshot?.weeklyProjection.workedMinutes ?? 0)}
+              {formatMinutes((snapshot?.weeklyProjection.workedMinutes ?? 0) + provisionalWeekDelta)}
             </div>
           </div>
           <div className="tagora-panel-muted">
             <div className="tagora-label">Restant avant 40 h</div>
             <div style={{ marginTop: 8, fontSize: 24, fontWeight: 800 }}>
-              {formatMinutes(snapshot?.weeklyProjection.remainingMinutes ?? 0)}
+              {formatMinutes(
+                Math.max(
+                  0,
+                  (snapshot?.weeklyProjection.remainingMinutes ?? 0) - provisionalWeekDelta
+                )
+              )}
             </div>
           </div>
           <div className="tagora-panel-muted">

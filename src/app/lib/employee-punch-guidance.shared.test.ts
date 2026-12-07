@@ -65,7 +65,7 @@ describe("employee punch guidance", () => {
     expect(explainEmployeePunchError("Pointage enregistré.")).toBe("Pointage enregistré.");
   });
 
-  it("adds at most five live minutes between server refreshes", () => {
+  it("keeps adding elapsed minutes while the open shift is accruing", () => {
     const computedAt = "2026-10-05T14:00:00.000Z";
     const nowMs = Date.parse("2026-10-05T14:03:10.000Z");
     expect(
@@ -80,10 +80,10 @@ describe("employee punch guidance", () => {
       accrueOpenShiftDisplayMinutes({
         baseMinutes: 120,
         computedAt,
-        nowMs: Date.parse("2026-10-05T14:20:00.000Z"),
+        nowMs: Date.parse("2026-10-05T15:00:00.000Z"),
         accrues: true,
       })
-    ).toBe(125);
+    ).toBe(180);
     expect(
       accrueOpenShiftDisplayMinutes({
         baseMinutes: 120,

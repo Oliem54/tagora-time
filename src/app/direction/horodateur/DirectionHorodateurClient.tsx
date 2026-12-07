@@ -22,6 +22,7 @@ import SecondaryButton from "@/app/components/ui/SecondaryButton";
 import SectionCard from "@/app/components/ui/SectionCard";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { selectLiveHoursCounter } from "@/app/lib/employee-punch-guidance.shared";
 import { hororaPortalRoleAllows } from "@/app/lib/auth/horora-role-model.shared";
 import {
   isStaffRetroCorrectionException,
@@ -381,14 +382,13 @@ function getRowState(row: LiveRow) {
   return row.currentState || row.status || "hors_quart";
 }
 
-function resolveDisplayedPayableMinutes(row: LiveRow) {
-  if (row.todayTimeDisplay?.hasOpenShiftAccrual) {
-    return Math.max(0, row.todayTimeDisplay.livePayableMinutes);
-  }
-  return Math.max(
-    0,
-    row.todayTimeDisplay?.officialPayableMinutes ?? row.todayShift?.payable_minutes ?? 0
-  );
+function resolveDisplayedPayableMinutes(row: LiveRow, nowMs: number) {
+  return selectLiveHoursCounter({
+    currentState: getRowState(row),
+    nowMs,
+    officialStoredMinutes: row.todayShift?.payable_minutes,
+    live: row.todayTimeDisplay,
+  }).minutes;
 }
 
 function liveRowNeedsAttention(row: LiveRow) {
@@ -629,6 +629,12 @@ export default function DirectionHorodateurPage() {
   const canOpenHorodateur = canApproveAnomalies || canUseTerrain;
   const isAdmin = role === "admin";
 
+  useEffect(() => {
+    const timerId = window.setInterval(() => setDisplayNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timerId);
+  }, []);
+
+  const [displayNowMs, setDisplayNowMs] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeActionKey, setActiveActionKey] = useState<string | null>(null);
@@ -709,13 +715,19 @@ export default function DirectionHorodateurPage() {
   const globalMetrics = useMemo(() => {
     const employeesInShift = board.filter((row) => getRowState(row) === "en_quart").length;
     const totalTodayMinutes = board.reduce(
-      (sum, row) => sum + resolveDisplayedPayableMinutes(row),
+      (sum, row) => sum + resolveDisplayedPayableMinutes(row, displayNowMs),
       0
     );
-    const totalWeekWorkedMinutes = board.reduce(
-      (sum, row) => sum + Math.max(0, row.weekWorkedMinutes ?? 0),
-      0
-    );
+    const totalWeekWorkedMinutes = board.reduce((sum, row) => {
+      const shown = resolveDisplayedPayableMinutes(row, displayNowMs);
+      const official = Math.max(
+        0,
+        row.todayTimeDisplay?.officialPayableMinutes ?? row.todayShift?.payable_minutes ?? 0
+      );
+      const open = ["en_quart", "en_pause", "en_diner"].includes(getRowState(row));
+      const delta = open ? Math.max(0, shown - official) : 0;
+      return sum + Math.max(0, row.weekWorkedMinutes ?? 0) + delta;
+    }, 0);
     const totalWeekTargetMinutes = board.reduce(
       (sum, row) => sum + Math.max(0, row.weekTargetMinutes ?? 0),
       0
@@ -733,7 +745,7 @@ export default function DirectionHorodateurPage() {
           ? Math.round((totalWeekWorkedMinutes / totalWeekTargetMinutes) * 100)
           : 0,
     };
-  }, [board]);
+  }, [board, displayNowMs]);
   const filteredBoard = useMemo(() => {
     const query = liveSearch.trim().toLowerCase();
     return board.filter((row) => {
@@ -1714,7 +1726,7 @@ export default function DirectionHorodateurPage() {
                       <div className="horodateur-live-board-cell" data-label="Quart du jour">
                         <div className="horodateur-live-shift">
                           <strong className="horodateur-live-shift-time">
-                            {formatMinutes(resolveDisplayedPayableMinutes(row))}
+                            {formatMinutes(resolveDisplayedPayableMinutes(row, displayNowMs))}
                           </strong>
                           {row.todayTimeDisplay?.hasOpenShiftAccrual ? (
                             <span className="horodateur-live-meta">
@@ -1843,7 +1855,7 @@ export default function DirectionHorodateurPage() {
                     )}
                   </li>
                   <li className="horodateur-direction-detail-list-item">
-                    <strong>Quart du jour</strong> — {formatMinutes(resolveDisplayedPayableMinutes(detailRow))}
+                    <strong>Quart du jour</strong> — {formatMinutes(resolveDisplayedPayableMinutes(detailRow, displayNowMs))}
                     {detailRow.todayShift?.status ? ` · ${detailRow.todayShift.status}` : ""}
                   </li>
                   <li

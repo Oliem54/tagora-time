@@ -8,7 +8,7 @@ import PrimaryButton from "@/app/components/ui/PrimaryButton";
 import SecondaryButton from "@/app/components/ui/SecondaryButton";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import type { EmployeePunchController } from "@/app/hooks/useEmployeePunchSnapshot";
-import { accrueOpenShiftDisplayMinutes } from "@/app/lib/employee-punch-guidance.shared";
+import { selectLiveHoursCounter } from "@/app/lib/employee-punch-guidance.shared";
 import {
   employeePunchStatusTone,
   mapEmployeePunchStatus,
@@ -70,19 +70,20 @@ export default function HorodateurEmployeeCard({
     available: enabled,
   });
   const liveDisplay = snapshot?.todayTimeDisplay;
-  const baseDayMinutes = liveDisplay?.hasOpenShiftAccrual
-    ? liveDisplay.livePayableMinutes
-    : (snapshot?.shift?.payable_minutes ?? 0);
-  const dayMinutes = accrueOpenShiftDisplayMinutes({
-    baseMinutes: baseDayMinutes,
-    computedAt: liveDisplay?.computedAt,
+  const dayCounter = selectLiveHoursCounter({
+    currentState,
     nowMs,
-    accrues:
-      liveDisplay?.hasOpenShiftAccrual === true &&
-      !liveDisplay.pendingPunchBlocksAccrual &&
-      !liveDisplay.openShiftSafetyCapReached &&
-      currentState === "en_quart",
+    officialStoredMinutes: snapshot?.shift?.payable_minutes,
+    live: liveDisplay,
   });
+  const dayMinutes = dayCounter.minutes;
+  const officialTodayMinutes = Math.max(
+    0,
+    liveDisplay?.officialPayableMinutes ?? snapshot?.shift?.payable_minutes ?? 0
+  );
+  const weekMinutes =
+    (snapshot?.weeklyProjection.workedMinutes ?? 0) +
+    (dayCounter.provisional ? Math.max(0, dayMinutes - officialTodayMinutes) : 0);
   const anomalyCount = snapshot?.shift?.anomalies_count ?? 0;
 
   if (!enabled) {
@@ -148,20 +149,20 @@ export default function HorodateurEmployeeCard({
 
         <AppCard tone="muted" className="ui-stack-xs">
           <span className="ui-eyebrow">
-            {liveDisplay?.hasOpenShiftAccrual ? "Temps en cours" : "Quart du jour"}
+            {dayCounter.provisional ? "Temps en cours" : "Temps payé"}
           </span>
           <strong>{formatMinutes(dayMinutes)}</strong>
           <span className="ui-text-muted">
-            {liveDisplay?.hasOpenShiftAccrual
-              ? "Avance pendant que vous êtes en service."
-              : `Travaillé : ${formatMinutes(snapshot?.shift?.worked_minutes ?? 0)}`}
+            {dayCounter.provisional
+              ? "Provisoire. Le total payé est confirmé à la sortie."
+              : `Officiel : ${formatMinutes(officialTodayMinutes)}`}
           </span>
         </AppCard>
 
         <AppCard tone="muted" className="ui-stack-xs">
           <span className="ui-eyebrow">Semaine</span>
           <strong>
-            {formatMinutes(snapshot?.weeklyProjection.workedMinutes ?? 0)}
+            {formatMinutes(weekMinutes)}
           </strong>
           <span className="ui-text-muted">
             Restant: {formatMinutes(snapshot?.weeklyProjection.remainingMinutes ?? 0)}
