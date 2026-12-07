@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NEXUS_PUBLIC_LOGIN_URL } from "@/app/lib/canonical-domains";
-import { assignHororaModuleLogin } from "@/app/lib/auth/horora-nexus-session.client";
+import {
+  hororaNexusReconnectHasStarted,
+  reconnectHororaNexusLoginOnce,
+} from "@/app/lib/auth/horora-nexus-session.client";
 import { employeePunchRequestInit } from "@/app/lib/employee-punch-session.client";
 import {
   EMPLOYEE_PUNCH_GEOLOCATION_MAX_DURATION_MS,
@@ -174,7 +176,7 @@ function normalizeTodayTimeDisplay(
 }
 
 function redirectToNexusLogin() {
-  assignHororaModuleLogin(NEXUS_PUBLIC_LOGIN_URL);
+  reconnectHororaNexusLoginOnce();
 }
 
 export function useEmployeePunchSnapshot(enabled: boolean) {
@@ -193,6 +195,10 @@ export function useEmployeePunchSnapshot(enabled: boolean) {
     if (!enabled) {
       setLoading(false);
       setSnapshot(null);
+      return;
+    }
+    if (hororaNexusReconnectHasStarted()) {
+      setLoading(false);
       return;
     }
 

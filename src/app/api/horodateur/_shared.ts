@@ -36,6 +36,7 @@ import { APP_SESSION_COOKIE_NAME } from "@/app/lib/auth/session-cookie";
 import { resolveActiveOrganizationMembershipForUserId } from "@/app/lib/saas/organization-membership.server";
 import { evaluateResolvedEmployeePunchProfile } from "@/app/lib/horodateur-v1/employee-punch-eligibility.shared";
 import { getEmployeeByAuthUserId } from "@/app/lib/horodateur-v1/repository";
+import { decideEmployeeHorodateurAccess } from "@/app/api/horodateur/employee-access-decision.shared";
 
 export function buildHorodateurErrorResponse(
   error: unknown,
@@ -314,21 +315,24 @@ export async function requireEmployeeHorodateurAccess(
   capability: HororaEmployeeTimeCapability = "punch_in_out"
 ) {
   const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
+  const accessDecision = decideEmployeeHorodateurAccess({
+    hasUser: Boolean(user),
+    role,
+    capability,
+  });
 
-  const employeClockAllowed =
-    role === "employe" &&
-    hororaPortalRoleAllows(role, capability) &&
-    (capability !== "punch_in_out" ||
-      hororaPortalRoleAllows(role, "punch_break_meal"));
-  const directionPersonalPunchCandidate =
-    role === "direction" &&
-    (capability === "punch_in_out" || capability === "punch_break_meal");
+  if (!user || accessDecision === "unauthenticated") {
+    return {
+      ok: false as const,
+      response: buildHorodateurValidationErrorResponse({
+        error: "Authentification Nexus requise.",
+        code: "unauthenticated",
+        status: 401,
+      }),
+    };
+  }
 
-  if (
-    !user ||
-    (role !== "employe" && !directionPersonalPunchCandidate) ||
-    (role === "employe" && !employeClockAllowed)
-  ) {
+  if (accessDecision === "forbidden") {
     return {
       ok: false as const,
       response: buildHorodateurValidationErrorResponse({
@@ -338,6 +342,10 @@ export async function requireEmployeeHorodateurAccess(
       }),
     };
   }
+
+  const directionPersonalPunchCandidate =
+    role === "direction" &&
+    (capability === "punch_in_out" || capability === "punch_break_meal");
 
   if (role === "employe" && !hasUserPermission(user, "terrain", role)) {
     return {

@@ -11,8 +11,10 @@ import CorrectionRequestModal, {
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import { useEmployeeGpsReporting } from "@/app/hooks/useEmployeeGpsReporting";
 import { getCompanyLabel } from "@/app/lib/account-requests.shared";
-import { NEXUS_PUBLIC_LOGIN_URL } from "@/app/lib/canonical-domains";
-import { assignHororaModuleLogin } from "@/app/lib/auth/horora-nexus-session.client";
+import {
+  hororaNexusReconnectHasStarted,
+  reconnectHororaNexusLoginOnce,
+} from "@/app/lib/auth/horora-nexus-session.client";
 import { employeePunchRequestInit } from "@/app/lib/employee-punch-session.client";
 import {
   explainEmployeePunchError,
@@ -938,6 +940,7 @@ export default function EmployeHorodateurPage() {
     preserveMessage?: boolean;
     background?: boolean;
   }): Promise<boolean> => {
+    if (hororaNexusReconnectHasStarted()) return false;
     const background = options?.background === true;
     if (!background) {
       setLoading(true);
@@ -962,7 +965,7 @@ export default function EmployeHorodateurPage() {
       ]);
 
       if (snapshotResponse.status === 401 || historyResponse.status === 401) {
-        assignHororaModuleLogin(NEXUS_PUBLIC_LOGIN_URL);
+        reconnectHororaNexusLoginOnce();
         return false;
       }
 
@@ -1401,7 +1404,7 @@ export default function EmployeHorodateurPage() {
       assertActiveCorrectionSubmit(correctionCtx, activeCorrectionSubmitIdRef.current);
 
       if (response.status === 401) {
-        assignHororaModuleLogin(NEXUS_PUBLIC_LOGIN_URL);
+        reconnectHororaNexusLoginOnce();
         return;
       }
 

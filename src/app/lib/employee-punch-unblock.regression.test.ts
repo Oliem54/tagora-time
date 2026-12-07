@@ -127,8 +127,12 @@ describe("HORORA employee punch unblock", () => {
     expect(getLoginPathForRole("employe", "time.tagora.ca")).toBe(NEXUS_PUBLIC_LOGIN_URL);
     const hook = read("src/app/hooks/useEmployeePunchSnapshot.ts");
     const login = read("src/app/employe/login/page.tsx");
-    expect(hook).toContain("NEXUS_PUBLIC_LOGIN_URL");
+    expect(hook).toContain("reconnectHororaNexusLoginOnce");
+    expect(hook).toContain("hororaNexusReconnectHasStarted");
     expect(hook).toContain("response.status === 401");
+    expect(read("src/app/lib/auth/horora-nexus-session.client.ts")).toContain(
+      "NEXUS_PUBLIC_LOGIN_URL"
+    );
     expect(login).toContain("resolveCurrentHororaLoginUrl");
   });
 
@@ -178,6 +182,7 @@ describe("HORORA employee punch unblock", () => {
 
   it("refuses a punch when the Auth user is not uniquely linked to one active employee", () => {
     const shared = read("src/app/api/horodateur/_shared.ts");
+    const decision = read("src/app/api/horodateur/employee-access-decision.shared.ts");
     const eligibility = read(
       "src/app/lib/horodateur-v1/employee-punch-eligibility.shared.ts"
     );
@@ -187,7 +192,10 @@ describe("HORORA employee punch unblock", () => {
     expect(eligibility).toContain("selectUniqueActiveEmployeeForPunch");
     expect(eligibility).toContain("employee_ambiguous_for_auth_user");
     expect(repository).toContain("employee_ambiguous_for_auth_user");
-    expect(shared).toContain("role !== \"employe\"");
+    expect(shared).toContain("decideEmployeeHorodateurAccess");
+    expect(shared).toContain('code: "unauthenticated"');
+    expect(shared).toContain("status: 401");
+    expect(decision).toContain("role !== \"employe\"");
     expect(shared).toContain("hasUserPermission(user, \"terrain\", role)");
     expect(shared).toContain("evaluateResolvedEmployeePunchProfile");
   });

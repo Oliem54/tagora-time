@@ -220,6 +220,7 @@ describe("nominative direction personal punch grant", () => {
 
   it("keeps the server punch, GPS and duplicate controls in place", () => {
     const shared = read("src/app/api/horodateur/_shared.ts");
+    const decision = read("src/app/api/horodateur/employee-access-decision.shared.ts");
     const punch = read("src/app/api/horodateur/punch/route.ts");
     const service = read("src/app/lib/horodateur-v1/service.ts");
     const server = read("src/app/lib/auth/horora-personal-punch-grant.server.ts");
@@ -227,7 +228,8 @@ describe("nominative direction personal punch grant", () => {
       "supabase/migrations/20261206190000_horora_personal_punch_grants.sql"
     );
 
-    expect(shared).toContain('role !== "employe"');
+    expect(shared).toContain("decideEmployeeHorodateurAccess");
+    expect(decision).toContain('role !== "employe"');
     expect(shared).toContain('hasUserPermission(user, "terrain", role)');
     expect(shared).toContain("lookupHororaPersonalPunchGrants(user.id)");
     expect(shared).toContain("evaluateHororaPersonalPunchGrant");

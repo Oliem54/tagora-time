@@ -6,9 +6,28 @@
 import {
   HORORA_LOGIN_DENIED_PATH,
   isLocalHostname,
+  NEXUS_PUBLIC_LOGIN_URL,
   resolveHororaNexusLoginTarget,
 } from "@/app/lib/canonical-domains";
 import { HORORA_LOCAL_FIXTURE_COOKIE_NAME } from "@/app/lib/auth/horora-local-nexus-fixture";
+
+let nexusReconnectStarted = false;
+
+/** One navigation to Nexus login. Later 401 responses do not start another. */
+export function reconnectHororaNexusLoginOnce(): boolean {
+  if (nexusReconnectStarted) return false;
+  nexusReconnectStarted = true;
+  assignHororaModuleLogin(NEXUS_PUBLIC_LOGIN_URL);
+  return true;
+}
+
+export function hororaNexusReconnectHasStarted(): boolean {
+  return nexusReconnectStarted;
+}
+
+export function resetHororaNexusReconnectForTests(): void {
+  nexusReconnectStarted = false;
+}
 
 export function hororaNexusSessionRequestInit(init: RequestInit = {}): RequestInit {
   const headers = new Headers(init.headers);
