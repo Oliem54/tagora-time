@@ -5,6 +5,7 @@ import {
   buildEmployeeProfileApiResponse,
   buildEmployeeProfileGetApiPath,
   CHAUFFEUR_CONFIDENTIAL_FINANCE_KEYS,
+  employeeVisibleToOrganization,
   stripConfidentialFinanceFields,
 } from "./employee-profile-shared";
 
@@ -35,6 +36,15 @@ describe("employee profile API response", () => {
     };
 
     expect(buildEmployeeProfileApiResponse(row, true)).toEqual(row);
+  });
+
+  it("shows an employee only inside the caller's organization", () => {
+    const organizationId = "bb676f93-8915-4426-8c4a-07d40f666215";
+    expect(employeeVisibleToOrganization(organizationId, organizationId)).toBe(true);
+    expect(employeeVisibleToOrganization("other-organization", organizationId)).toBe(false);
+    expect(employeeVisibleToOrganization(null, organizationId)).toBe(false);
+    expect(employeeVisibleToOrganization(organizationId, null)).toBe(false);
+    expect(employeeVisibleToOrganization(organizationId, "")).toBe(false);
   });
 
   it("builds GET API path without Supabase view dependency", () => {

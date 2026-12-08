@@ -24,12 +24,15 @@ function jsonError(status: number, error: string) {
  */
 export async function GET(req: NextRequest) {
   try {
-    const { user, role } = await getAuthenticatedRequestUser(req);
+    const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
     if (!user) {
       return jsonError(401, "Non authentifié.");
     }
     if (role !== "direction" && role !== "admin") {
       return jsonError(403, "Accès refusé.");
+    }
+    if (!organizationId) {
+      return jsonError(403, "Membership organisation active requise.");
     }
 
     const { searchParams } = new URL(req.url);
@@ -48,6 +51,7 @@ export async function GET(req: NextRequest) {
       .select(
         "id, nom, courriel, telephone, actif, auth_user_id, primary_company, fonctions, fonction_autre, can_deliver"
       )
+      .eq("organization_id", organizationId)
       .order("id", { ascending: true });
 
     if (status === "active") {
@@ -78,7 +82,15 @@ export async function GET(req: NextRequest) {
     const todayIso = formatIsoDateLocal(today);
 
     const leaveByEmployee = new Map<number, EmployeeLeavePeriodRow>();
-    const leaveRes = await supabase.from("employee_leave_periods").select("*").eq("status", "active");
+    const employeeIds = (data ?? []).map((row) => row.id);
+    const leaveRes =
+      employeeIds.length === 0
+        ? { error: null, data: [] as Record<string, unknown>[] }
+        : await supabase
+            .from("employee_leave_periods")
+            .select("*")
+            .eq("status", "active")
+            .in("employee_id", employeeIds);
     if (!leaveRes.error && leaveRes.data) {
       for (const raw of leaveRes.data as Record<string, unknown>[]) {
         const empId = Number(raw.employee_id);

@@ -112,6 +112,18 @@ export const CHAUFFEUR_OPERATIONAL_PROFILE_SELECT = [
   "account_invitation_error",
 ].join(", ");
 
+/** An employee row is visible only inside the caller's current organization. */
+export function employeeVisibleToOrganization(
+  employeeOrganizationId: string | null | undefined,
+  callerOrganizationId: string | null | undefined
+): boolean {
+  return (
+    typeof callerOrganizationId === "string" &&
+    callerOrganizationId.length > 0 &&
+    employeeOrganizationId === callerOrganizationId
+  );
+}
+
 export function stripConfidentialFinanceFields<T extends Record<string, unknown>>(
   record: T
 ): T {

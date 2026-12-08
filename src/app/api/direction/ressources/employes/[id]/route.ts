@@ -3,6 +3,7 @@ import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasAdminFinanceAccess } from "@/app/lib/auth/admin-finance";
 import {
   buildEmployeeProfileApiResponse,
+  employeeVisibleToOrganization,
   stripConfidentialFinanceFields,
 } from "@/app/direction/ressources/employes/employee-profile-shared";
 import { isValidEmail, normalizeEmail } from "@/app/lib/account-requests.shared";
@@ -113,6 +114,8 @@ function stripReadOnlyKeys(body: Record<string, unknown>): Record<string, unknow
   const next = { ...body };
   delete next.id;
   delete next.auth_user_id;
+  delete next.organization_id;
+  delete next.organization_company_id;
   return next;
 }
 
@@ -190,12 +193,15 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { user, role } = await getAuthenticatedRequestUser(req);
+    const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
     if (!user) {
       return jsonError(401, "Non authentifié.");
     }
     if (role !== "direction" && role !== "admin") {
       return jsonError(403, "Accès refusé.");
+    }
+    if (!organizationId) {
+      return jsonError(403, "Membership organisation active requise.");
     }
 
     const { id: idParam } = await ctx.params;
@@ -209,6 +215,7 @@ export async function GET(
       .from("chauffeurs")
       .select("*")
       .eq("id", employeeId)
+      .eq("organization_id", organizationId)
       .maybeSingle();
 
     if (error) {
@@ -255,12 +262,15 @@ export async function PATCH(
   let payloadForLog: Record<string, unknown> | null = null;
 
   try {
-    const { user, role } = await getAuthenticatedRequestUser(req);
+    const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
     if (!user) {
       return jsonError(401, "Non authentifié.");
     }
     if (role !== "direction" && role !== "admin") {
       return jsonError(403, "Accès refusé.");
+    }
+    if (!organizationId) {
+      return jsonError(403, "Membership organisation active requise.");
     }
 
     const { id: idParam } = await ctx.params;
@@ -335,7 +345,13 @@ export async function PATCH(
       .eq("id", employeeId)
       .maybeSingle();
 
-    if (!beforeRow) {
+    if (
+      !beforeRow ||
+      !employeeVisibleToOrganization(
+        typeof beforeRow.organization_id === "string" ? beforeRow.organization_id : null,
+        organizationId
+      )
+    ) {
       return jsonError(404, "Employé introuvable.");
     }
 
@@ -402,6 +418,7 @@ export async function PATCH(
         .from("chauffeurs")
         .update(updatePayload)
         .eq("id", employeeId)
+        .eq("organization_id", organizationId)
         .select("*")
         .single();
 
@@ -561,12 +578,15 @@ export async function DELETE(
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { user, role } = await getAuthenticatedRequestUser(req);
+    const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
     if (!user) {
       return jsonError(401, "Non authentifié.");
     }
     if (role !== "direction" && role !== "admin") {
       return jsonError(403, "Accès refusé.");
+    }
+    if (!organizationId) {
+      return jsonError(403, "Membership organisation active requise.");
     }
 
     const { id: idParam } = await ctx.params;
@@ -579,8 +599,9 @@ export async function DELETE(
 
     const { data: row } = await supabase
       .from("chauffeurs")
-      .select("id")
+      .select("id, organization_id")
       .eq("id", employeeId)
+      .eq("organization_id", organizationId)
       .maybeSingle();
 
     if (!row) {
@@ -593,9 +614,14 @@ export async function DELETE(
       let { error } = await supabase
         .from("chauffeurs")
         .update({ actif: false, schedule_active: false })
-        .eq("id", employeeId);
+        .eq("id", employeeId)
+        .eq("organization_id", organizationId);
       if (error?.message?.includes("schedule_active")) {
-        ({ error } = await supabase.from("chauffeurs").update({ actif: false }).eq("id", employeeId));
+        ({ error } = await supabase
+          .from("chauffeurs")
+          .update({ actif: false })
+          .eq("id", employeeId)
+          .eq("organization_id", organizationId));
       }
       if (error) {
         return { ok: false, error: error.message };
@@ -617,7 +643,11 @@ export async function DELETE(
       });
     }
 
-    const { error: delErr } = await supabase.from("chauffeurs").delete().eq("id", employeeId);
+    const { error: delErr } = await supabase
+      .from("chauffeurs")
+      .delete()
+      .eq("id", employeeId)
+      .eq("organization_id", organizationId);
 
     if (delErr) {
       if (delErr.code === "23503") {

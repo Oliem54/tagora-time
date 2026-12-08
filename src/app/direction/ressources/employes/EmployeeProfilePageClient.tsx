@@ -199,7 +199,7 @@ export default function EmployeeProfilePageClient({
         boxShadow: "none",
       };
 
-  const loadEmployeProfile = useCallback(async (targetId: number) => {
+  const loadEmployeProfile = useCallback(async (targetId: number): Promise<boolean> => {
     setLoading(true);
 
     try {
@@ -210,7 +210,7 @@ export default function EmployeeProfilePageClient({
       if (redirectToNexusLoginIfUnauthenticated(response.status)) {
         setOriginalProfile(null);
         setLoading(false);
-        return;
+        return false;
       }
 
       const json = (await response.json().catch(() => ({}))) as {
@@ -224,7 +224,7 @@ export default function EmployeeProfilePageClient({
         setMessageType("error");
         setOriginalProfile(null);
         setLoading(false);
-        return;
+        return false;
       }
 
       if (!response.ok || json.success === false || !json.profile) {
@@ -232,7 +232,7 @@ export default function EmployeeProfilePageClient({
         setMessageType("error");
         setOriginalProfile(null);
         setLoading(false);
-        return;
+        return false;
       }
 
       const nextProfile = json.profile;
@@ -241,11 +241,13 @@ export default function EmployeeProfilePageClient({
       setMessage("");
       setMessageType(null);
       setLoading(false);
+      return true;
     } catch {
       setMessage(EMPLOYEE_PROFILE_LOAD_ERROR_MESSAGE);
       setMessageType("error");
       setOriginalProfile(null);
       setLoading(false);
+      return false;
     }
   }, []);
 
@@ -605,22 +607,14 @@ export default function EmployeeProfilePageClient({
 
     try {
       if (isCreating) {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        const token = session?.access_token;
-        if (!token) {
-          throw new Error("Session expiree. Reconnectez-vous.");
-        }
-
-        const response = await fetch("/api/direction/ressources/employes", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
-        });
+        const response = await fetch(
+          "/api/direction/ressources/employes",
+          hororaNexusSessionRequestInit({
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        );
         const json = (await response.json().catch(() => ({}))) as {
           success?: boolean;
           error?: string;
@@ -644,26 +638,13 @@ export default function EmployeeProfilePageClient({
         return;
       }
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      if (!token) {
-        setMessage("Erreur sauvegarde : Session expirée. Reconnectez-vous.");
-        setMessageType("error");
-        return;
-      }
-
       const response = await fetch(
         `/api/direction/ressources/employes/${employeeId}`,
-        {
+        hororaNexusSessionRequestInit({
           method: "PATCH",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
-        }
+        })
       );
 
       const json = (await response.json().catch(() => ({}))) as {
@@ -683,12 +664,11 @@ export default function EmployeeProfilePageClient({
         return;
       }
 
-      if (json.profile) {
-        const next = json.profile as EmployeProfile;
-        setOriginalProfile(next);
-        setForm(buildEmployeForm(next));
-      } else {
-        await loadEmployeProfile(employeeId);
+      const reloaded = await loadEmployeProfile(employeeId);
+      if (!reloaded) {
+        setMessage("L'enregistrement a répondu, mais la relecture de la fiche a échoué.");
+        setMessageType("error");
+        return;
       }
       setIsEditing(false);
       setMessage(messageAfterEmployeSave(json.scheduleNotification));
@@ -701,27 +681,8 @@ export default function EmployeeProfilePageClient({
     }
   }
 
-  async function getSessionToken(): Promise<string | null> {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    return session?.access_token ?? null;
-  }
-
-  function applyProfileFromActivation(profile: EmployeProfile) {
-    setOriginalProfile(profile);
-    setForm(buildEmployeForm(profile));
-    setIsEditing(false);
-  }
-
   async function callActivationApi(action: "activate" | "deactivate") {
     if (isCreating || !employeeId) return;
-    const token = await getSessionToken();
-    if (!token) {
-      setMessage("Session expirée. Reconnectez-vous.");
-      setMessageType("error");
-      return;
-    }
 
     setDeleting(true);
     setMessage("");
@@ -729,14 +690,11 @@ export default function EmployeeProfilePageClient({
 
     const res = await fetch(
       `/api/direction/ressources/employes/${employeeId}/activation`,
-      {
+      hororaNexusSessionRequestInit({
         method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
-      }
+      })
     );
 
     const json = (await res.json().catch(() => ({}))) as {
@@ -756,10 +714,11 @@ export default function EmployeeProfilePageClient({
       return;
     }
 
-    if (json.profile) {
-      applyProfileFromActivation(json.profile as EmployeProfile);
-    } else {
-      await loadEmployeProfile(employeeId);
+    const reloaded = await loadEmployeProfile(employeeId);
+    if (!reloaded) {
+      setMessage("L'action a répondu, mais la relecture de la fiche a échoué.");
+      setMessageType("error");
+      return;
     }
 
     setMessage(
@@ -793,21 +752,14 @@ export default function EmployeeProfilePageClient({
     );
     if (!ok) return;
 
-    const token = await getSessionToken();
-    if (!token) {
-      setMessage("Session expirée.");
-      setMessageType("error");
-      return;
-    }
-
     setDeleting(true);
     setMessage("");
     setMessageType(null);
 
-    const res = await fetch(`/api/direction/ressources/employes/${employeeId}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await fetch(
+      `/api/direction/ressources/employes/${employeeId}`,
+      hororaNexusSessionRequestInit({ method: "DELETE" })
+    );
 
     const json = (await res.json().catch(() => ({}))) as {
       success?: boolean;
@@ -1016,7 +968,9 @@ export default function EmployeeProfilePageClient({
                   accessToken={accountAccessToken}
                   viewerRole={viewerRole}
                   profile={originalProfile ?? undefined}
-                  onRefresh={() => loadEmployeProfile(employeeId)}
+                  onRefresh={() => {
+                    void loadEmployeProfile(employeeId);
+                  }}
                 />
               ) : null}
 
