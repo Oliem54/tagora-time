@@ -7,7 +7,6 @@ import {
   hororaNexusSessionRequestInit,
   redirectToNexusLoginIfUnauthenticated,
 } from "@/app/lib/auth/horora-nexus-session.client";
-import { supabase } from "@/app/lib/supabase/client";
 import {
   EMPLOYEE_LEAVE_TYPES,
   publicLeaveTypeLabelFr,
@@ -74,27 +73,23 @@ export default function EmployeeLongLeaveSection({ employeeId }: { employeeId: n
     setMessage("");
     setMessageType(null);
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-      const res = await fetch(`/api/direction/ressources/employes/${employeeId}/leave-periods`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          leave_type: leaveType,
-          start_date: startDate,
-          end_date: endDate.trim() || null,
-          expected_return_date: indefinite ? null : expectedReturn.trim() || null,
-          is_indefinite: indefinite,
-          reason_public: reasonPublic.trim() || null,
-          private_note: privateNote.trim() || null,
-          notify_employee: true,
-        }),
-      });
+      const res = await fetch(
+        `/api/direction/ressources/employes/${employeeId}/leave-periods`,
+        hororaNexusSessionRequestInit({
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            leave_type: leaveType,
+            start_date: startDate,
+            end_date: endDate.trim() || null,
+            expected_return_date: indefinite ? null : expectedReturn.trim() || null,
+            is_indefinite: indefinite,
+            reason_public: reasonPublic.trim() || null,
+            private_note: privateNote.trim() || null,
+            notify_employee: true,
+          }),
+        })
+      );
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
         setMessage(typeof j.error === "string" ? j.error : "Erreur.");
@@ -123,18 +118,14 @@ export default function EmployeeLongLeaveSection({ employeeId }: { employeeId: n
     if (!ok) return;
     setSaving(true);
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-      const res = await fetch(`/api/direction/employee-leave-periods/${periodId}`, {
-        method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ action }),
-      });
+      const res = await fetch(
+        `/api/direction/employee-leave-periods/${periodId}`,
+        hororaNexusSessionRequestInit({
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action }),
+        })
+      );
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
         setMessage(typeof j.error === "string" ? j.error : "Action impossible.");

@@ -15,7 +15,6 @@ import {
   hororaNexusSessionRequestInit,
   redirectToNexusLoginIfUnauthenticated,
 } from "@/app/lib/auth/horora-nexus-session.client";
-import { supabase } from "@/app/lib/supabase/client";
 
 type EmployeListRow = {
   id: number;
@@ -107,28 +106,18 @@ export default function Page() {
   }, [fetchEmployes]);
 
   async function callActivation(id: number, action: "activate" | "deactivate") {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const token = session?.access_token;
-    if (!token) {
-      setMessage("Session expirée.");
-      setMessageType("error");
-      return;
-    }
-
     setActionId(id);
     setMessage("");
     setMessageType(null);
 
-    const res = await fetch(`/api/direction/ressources/employes/${id}/activation`, {
-      method: "PATCH",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ action }),
-    });
+    const res = await fetch(
+      `/api/direction/ressources/employes/${id}/activation`,
+      hororaNexusSessionRequestInit({
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      })
+    );
 
     const json = (await res.json().catch(() => ({}))) as {
       success?: boolean;
@@ -167,24 +156,14 @@ export default function Page() {
     );
     if (!ok) return;
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const token = session?.access_token;
-    if (!token) {
-      setMessage("Session expirée.");
-      setMessageType("error");
-      return;
-    }
-
     setActionId(id);
     setMessage("");
     setMessageType(null);
 
-    const res = await fetch(`/api/direction/ressources/employes/${id}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await fetch(
+      `/api/direction/ressources/employes/${id}`,
+      hororaNexusSessionRequestInit({ method: "DELETE" })
+    );
 
     const json = (await res.json().catch(() => ({}))) as {
       success?: boolean;

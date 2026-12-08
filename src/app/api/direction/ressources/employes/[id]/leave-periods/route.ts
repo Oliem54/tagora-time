@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
+import { employeeVisibleToOrganization } from "@/app/direction/ressources/employes/employee-profile-shared";
 import {
   EMPLOYEE_LEAVE_TYPES,
   publicLeaveTypeLabelFr,
@@ -22,17 +23,32 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { user, role } = await getAuthenticatedRequestUser(req);
+  const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
   if (!user) return jsonError(401, "Non authentifié.");
   if (role !== "direction" && role !== "admin") {
     return jsonError(403, "Accès refusé.");
   }
+  if (!organizationId) return jsonError(403, "Membership organisation active requise.");
 
   const { id } = await context.params;
   const employeeId = Number(id);
   if (!Number.isFinite(employeeId)) return jsonError(400, "ID invalide.");
 
   const supabase = createAdminSupabaseClient();
+  const { data: employee } = await supabase
+    .from("chauffeurs")
+    .select("organization_id")
+    .eq("id", employeeId)
+    .maybeSingle();
+  if (
+    !employee ||
+    !employeeVisibleToOrganization(
+      typeof employee.organization_id === "string" ? employee.organization_id : null,
+      organizationId
+    )
+  ) {
+    return jsonError(404, "Employé introuvable.");
+  }
   const { data, error } = await supabase
     .from("employee_leave_periods")
     .select("*")
@@ -62,15 +78,32 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { user, role } = await getAuthenticatedRequestUser(req);
+  const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
   if (!user) return jsonError(401, "Non authentifié.");
   if (role !== "direction" && role !== "admin") {
     return jsonError(403, "Accès refusé.");
   }
+  if (!organizationId) return jsonError(403, "Membership organisation active requise.");
 
   const { id } = await context.params;
   const employeeId = Number(id);
   if (!Number.isFinite(employeeId)) return jsonError(400, "ID invalide.");
+
+  const supabase = createAdminSupabaseClient();
+  const { data: employee } = await supabase
+    .from("chauffeurs")
+    .select("organization_id")
+    .eq("id", employeeId)
+    .maybeSingle();
+  if (
+    !employee ||
+    !employeeVisibleToOrganization(
+      typeof employee.organization_id === "string" ? employee.organization_id : null,
+      organizationId
+    )
+  ) {
+    return jsonError(404, "Employé introuvable.");
+  }
 
   let body: PostBody;
   try {
@@ -87,8 +120,6 @@ export async function POST(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
     return jsonError(400, "Date de début invalide.");
   }
-
-  const supabase = createAdminSupabaseClient();
 
   const existing = await supabase
     .from("employee_leave_periods")

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
+import { employeeVisibleToOrganization } from "@/app/direction/ressources/employes/employee-profile-shared";
 import { EMPLOYEE_LEAVE_TYPES, type EmployeeLeaveType } from "@/app/lib/employee-leave-period.shared";
 import {
   maybeInsertReturnVerificationAlert,
@@ -29,11 +30,12 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { user, role } = await getAuthenticatedRequestUser(req);
+  const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
   if (!user) return jsonError(401, "Non authentifié.");
   if (role !== "direction" && role !== "admin") {
     return jsonError(403, "Accès refusé.");
   }
+  if (!organizationId) return jsonError(403, "Membership organisation active requise.");
 
   const { id: periodId } = await context.params;
   if (!periodId) return jsonError(400, "ID période manquant.");
@@ -61,9 +63,18 @@ export async function PATCH(
   const employeeId = Number(current.employee_id);
   const { data: emp } = await supabase
     .from("chauffeurs")
-    .select("id, nom, courriel, telephone")
+    .select("id, nom, courriel, telephone, organization_id")
     .eq("id", employeeId)
     .maybeSingle();
+  if (
+    !emp ||
+    !employeeVisibleToOrganization(
+      typeof emp.organization_id === "string" ? emp.organization_id : null,
+      organizationId
+    )
+  ) {
+    return jsonError(404, "Période introuvable.");
+  }
 
   if (action === "end") {
     const { data: updated, error: upErr } = await supabase

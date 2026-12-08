@@ -145,19 +145,32 @@ describe("Direction Nexus handoff reads", () => {
     expect(effectifs).toContain("{ status: 401 }");
   });
 
-  it("does not authorize business writes from the Nexus browser session", () => {
+  it("saves an employee profile from the Nexus session and rereads it", () => {
     const employes = read("src/app/direction/ressources/employes/page.tsx");
     const profile = read(
       "src/app/direction/ressources/employes/EmployeeProfilePageClient.tsx"
     );
     const leave = read("src/app/direction/ressources/employes/EmployeeLongLeaveSection.tsx");
-    const fleet = read("src/app/direction/ressources/vehicules/page.tsx");
-    const effectifs = read("src/app/direction/effectifs/DirectionEffectifsClient.tsx");
-
     const activation = sliceBetween(employes, "async function callActivation", "function handleDeactivate");
     const archive = sliceBetween(employes, "async function handleArchiveDelete", "const isActiveRow");
-    const profileSave = sliceBetween(profile, "setSaving(true);", "async function getSessionToken");
+    const profileSave = sliceBetween(profile, "setSaving(true);", "async function callActivationApi");
     const leaveCreate = sliceBetween(leave, "async function submitCreate", "async function patchPeriod");
+    const profileApi = read("src/app/api/direction/ressources/employes/[id]/route.ts");
+
+    for (const write of [activation, archive, profileSave, leaveCreate]) {
+      expect(write).toContain("hororaNexusSessionRequestInit");
+      expect(write).not.toContain("supabase.auth.getSession");
+    }
+    expect(profileSave).toContain("loadEmployeProfile(employeeId)");
+    expect(profileSave).toContain("la relecture de la fiche a échoué");
+    expect(profileApi).toContain("employeeVisibleToOrganization");
+    expect(profileApi).toContain('.eq("organization_id", organizationId)');
+    expect(profileApi).toContain("delete next.organization_id");
+  });
+
+  it("does not authorize fleet or effectifs writes from the Nexus browser session", () => {
+    const fleet = read("src/app/direction/ressources/vehicules/page.tsx");
+    const effectifs = read("src/app/direction/effectifs/DirectionEffectifsClient.tsx");
     const fleetHeaders = sliceBetween(fleet, "const authHeaders", "const fetchFleet");
     const fleetSave = sliceBetween(fleet, "async function handleSubmit", "async function handleDelete");
     const effectifsHeaders = sliceBetween(
@@ -171,7 +184,7 @@ describe("Direction Nexus handoff reads", () => {
       "async function handleDeleteCalendarException"
     );
 
-    for (const write of [activation, archive, profileSave, leaveCreate, fleetHeaders, effectifsHeaders]) {
+    for (const write of [fleetHeaders, effectifsHeaders]) {
       expect(write).toContain("supabase.auth.getSession");
       expect(write).not.toContain("hororaNexusSessionRequestInit");
     }
