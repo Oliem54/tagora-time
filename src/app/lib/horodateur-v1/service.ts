@@ -103,12 +103,14 @@ import {
   formatPendingPunchOutSubmittedMessage,
   hasCalendarDayOpenPunch,
   isCalendarDayPunchIn,
+  isStaleCompletedShift,
   resolveActiveOpenShiftWorkDate,
   resolveLivePreferredOperationalState,
   resolveOperationalWorkDate,
 } from "./operational-state.shared";
 import {
   isAutomaticMissingPendingEvent,
+  isAutomaticMissingPendingPunchIn,
   isAutomaticMissingPendingPunchOut,
   selectDeterminingDisplayEvent,
 } from "./recompute-current-state.shared";
@@ -1596,14 +1598,19 @@ function hasPendingShiftStartException(
   pendingExceptions: HorodateurPhase1ExceptionRecord[],
   eventsToday: HorodateurPhase1EventRecord[]
 ) {
-  const todayEventIds = new Set(eventsToday.map((event) => event.id));
-  return pendingExceptions.some(
-    (item) =>
-      item.status === "en_attente" &&
-      (item.exception_type === "missing_punch_adjustment" ||
-        item.exception_type === "outside_schedule") &&
-      todayEventIds.has(item.source_event_id)
-  );
+  const eventsById = new Map(eventsToday.map((event) => [event.id, event]));
+  return pendingExceptions.some((item) => {
+    if (item.status !== "en_attente") return false;
+    if (
+      item.exception_type !== "missing_punch_adjustment" &&
+      item.exception_type !== "outside_schedule"
+    ) {
+      return false;
+    }
+    const source = eventsById.get(item.source_event_id);
+    if (!source || isAutomaticMissingPendingPunchIn(source)) return false;
+    return true;
+  });
 }
 
 export function buildEmployeeLatenessContext(options: {
@@ -2644,7 +2651,9 @@ export async function recomputeCurrentState(
    * normal / approuve (recomputeShiftForDate).
    */
   const livePendingOperationalEvents = pendingOperationalEvents.filter(
-    (event) => !isAutomaticMissingPendingPunchOut(event)
+    (event) =>
+      !isAutomaticMissingPendingPunchOut(event) &&
+      !isAutomaticMissingPendingPunchIn(event)
   );
   /**
    * Métadonnées du dernier événement : même exclusion que l'état opérationnel.
@@ -2693,9 +2702,16 @@ export async function recomputeCurrentState(
       occurredAt: nowIso,
     });
 
-  const currentState: HorodateurPhase1StateKind = staleOpenShift
-    ? "hors_quart"
-    : operationalState.currentState;
+  const staleCompletedShift = isStaleCompletedShift({
+    operationalState: operationalState.currentState,
+    approvedEvents,
+    pendingEvents: livePendingOperationalEvents,
+    calendarWorkDate,
+  });
+  const currentState: HorodateurPhase1StateKind =
+    staleOpenShift || staleCompletedShift
+      ? "hors_quart"
+      : operationalState.currentState;
   const activeShiftStartEventId = staleOpenShift
     ? null
     : operationalState.activeShiftStartEventId;

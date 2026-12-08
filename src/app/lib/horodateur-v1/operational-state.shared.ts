@@ -223,6 +223,29 @@ export function isOperationalQuarterActive(
   return state === "en_quart" || state === "en_pause" || state === "en_diner";
 }
 
+/**
+ * A previous calendar day's completed shift must not stay « termine » on a new
+ * day. A punch-out dated today, including an employee exit still pending, keeps
+ * the same-day lock. An automatic missing punch-out does not.
+ */
+export function isStaleCompletedShift(options: {
+  operationalState: HorodateurPhase1StateKind;
+  approvedEvents: HorodateurPhase1EventRecord[];
+  pendingEvents: HorodateurPhase1EventRecord[];
+  calendarWorkDate: string;
+}): boolean {
+  if (options.operationalState !== "termine") return false;
+  const closedToday = [...options.approvedEvents, ...options.pendingEvents].some(
+    (event) => {
+      if (toCanonicalEventType(event.event_type) !== "punch_out") return false;
+      if (event.status === "refuse") return false;
+      if (isAutomaticMissingPendingPunchOut(event)) return false;
+      return eventWorkDate(event) === options.calendarWorkDate;
+    }
+  );
+  return !closedToday;
+}
+
 export function selectCalendarDayStateEvents(
   approvedEvents: HorodateurPhase1EventRecord[],
   pendingOperationalEvents: HorodateurPhase1EventRecord[],
