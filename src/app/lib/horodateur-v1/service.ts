@@ -27,7 +27,10 @@ import {
   isStaffRetroCorrectionEventNote,
   STAFF_RETRO_CORRECTION_REASON_LABEL,
 } from "@/app/lib/horodateur-retro-correction.shared";
-import { computeShiftPayableMinutes } from "@/app/lib/horodateur-v1/shift-payable.shared";
+import {
+  computeShiftPayableMinutes,
+  resolveApprovedExceptionPayableMinutes,
+} from "@/app/lib/horodateur-v1/shift-payable.shared";
 import {
   evaluateResolvedEmployeePunchProfile,
   paidOperationalPunchBlock,
@@ -3110,8 +3113,7 @@ export async function recomputeShiftForDate(
     0
   );
   const approvedExceptionMinutes = approvedExceptions.reduce(
-    (sum, item) =>
-      sum + Math.max(0, item.approved_minutes ?? item.impact_minutes ?? 0),
+    (sum, item) => sum + resolveApprovedExceptionPayableMinutes(item),
     0
   );
   const grossMinutes =
@@ -3192,7 +3194,7 @@ export async function recomputeShiftForDate(
       payableMinutes,
       pendingExceptionMinutes,
       formula:
-        "payable = worked_segments + approved_exception (unpaid break/lunch already excluded from worked)",
+        "payable = worked_segments + payable_approved_exception (automatic missing-punch detection delay excluded unless approved_minutes is set; unpaid break/lunch already excluded from worked)",
     });
   }
 

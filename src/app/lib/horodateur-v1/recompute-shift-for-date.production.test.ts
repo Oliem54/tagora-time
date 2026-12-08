@@ -612,4 +612,110 @@ describe("recomputeShiftForDate closed segment guard", () => {
     expect(shift.payable_minutes).toBe(270);
     expect(shift.payable_minutes).not.toBe(300);
   });
+
+  it("does not add the automatic meal detection delay to payable minutes", async () => {
+    const start = "2026-12-07T12:05:00.000Z";
+    const mealStart = "2026-12-07T17:00:00.000Z";
+    const mealEnd = "2026-12-07T17:30:00.000Z";
+    const exit = "2026-12-07T19:00:00.000Z";
+    installEvents([
+      event({
+        id: "arrival",
+        event_type: "quart_debut",
+        status: "approuve",
+        occurred_at: start,
+        event_time: start,
+      }),
+      event({
+        id: "dinner-start",
+        event_type: "dinner_debut",
+        status: "approuve",
+        occurred_at: mealStart,
+        event_time: mealStart,
+      }),
+      event({
+        id: "dinner-end",
+        event_type: "dinner_fin",
+        status: "approuve",
+        occurred_at: mealEnd,
+        event_time: mealEnd,
+      }),
+      event({
+        id: "exit",
+        event_type: "quart_fin",
+        status: "approuve",
+        occurred_at: exit,
+        event_time: exit,
+      }),
+    ]);
+    getEmployeeById.mockResolvedValue(employee);
+    getShiftByEmployeeAndWorkDate.mockResolvedValue(null);
+    listExceptionsForShift.mockResolvedValue([
+      {
+        id: "dinner-start-exception",
+        employee_id: 7,
+        shift_id: null,
+        source_event_id: "dinner-start",
+        exception_type: "missing_punch_adjustment",
+        reason_label: "Punch attendu manquant",
+        details:
+          "AUTO_MISSING_EXPECTED_PUNCH:dinner_debut:2026-12-07\nDébut de dîner prévu à 12:00 — punch non enregistré.",
+        impact_minutes: 10,
+        status: "approuve",
+        requested_at: mealEnd,
+        requested_by_user_id: null,
+        reviewed_at: exit,
+        reviewed_by_user_id: null,
+        review_note: "Dîner de 12 h 00 à 12 h 30 confirmé par Martin ST-Gelais",
+        approved_minutes: null,
+      },
+      {
+        id: "dinner-end-exception",
+        employee_id: 7,
+        shift_id: null,
+        source_event_id: "dinner-end",
+        exception_type: "missing_punch_adjustment",
+        reason_label: "Punch attendu manquant",
+        details:
+          "AUTO_MISSING_EXPECTED_PUNCH:dinner_fin:2026-12-07\nFin de dîner prévu à 12:30 — punch non enregistré.",
+        impact_minutes: 10,
+        status: "approuve",
+        requested_at: mealEnd,
+        requested_by_user_id: null,
+        reviewed_at: exit,
+        reviewed_by_user_id: null,
+        review_note: "Dîner de 12 h 00 à 12 h 30 confirmé par Martin ST-Gelais",
+        approved_minutes: null,
+      },
+      {
+        id: "automatic-exit-pending",
+        employee_id: 7,
+        shift_id: null,
+        source_event_id: "ignored-automatic-exit",
+        exception_type: "missing_punch_adjustment",
+        reason_label: "Punch attendu manquant",
+        details:
+          "AUTO_MISSING_EXPECTED_PUNCH:quart_fin:2026-12-07\nFin de quart prévu à 15:30 — punch non enregistré.",
+        impact_minutes: 10,
+        status: "en_attente",
+        requested_at: exit,
+        requested_by_user_id: null,
+        reviewed_at: null,
+        reviewed_by_user_id: null,
+        review_note: null,
+        approved_minutes: null,
+      },
+    ]);
+
+    const { recomputeShiftForDate } = await import("./service");
+    const shift = await recomputeShiftForDate(7, WORK_DATE, { persist: false });
+
+    expect(shift.unpaid_lunch_minutes).toBe(30);
+    expect(shift.worked_minutes).toBe(385);
+    expect(shift.approved_exception_minutes).toBe(0);
+    expect(shift.pending_exception_minutes).toBe(10);
+    expect(shift.payable_minutes).toBe(385);
+    expect(shift.payable_minutes).not.toBe(405);
+    expect(shift.shift_end_at).toBe(exit);
+  });
 });
