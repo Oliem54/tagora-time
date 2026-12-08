@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { formatAutoMissingExpectedPunchDetails } from "@/app/lib/horodateur-expected-punch-missing.shared";
+import { diffMinutes } from "@/app/lib/horodateur-v1/rules";
 import {
   computeShiftPayableMinutes,
+  officialElapsedMinutes,
   resolveApprovedExceptionPayableMinutes,
 } from "@/app/lib/horodateur-v1/shift-payable.shared";
 
@@ -64,6 +66,19 @@ describe("resolveApprovedExceptionPayableMinutes", () => {
         approved_minutes: null,
       })
     ).toBe(0);
+  });
+});
+
+describe("officialElapsedMinutes", () => {
+  it("truncates Vincent's partial minute while the display helper still rounds it", () => {
+    const start = "2026-12-07T12:05:23.852Z";
+    const mealStart = "2026-12-07T17:00:00.000Z";
+    const exit = "2026-12-07T19:00:00.000Z";
+
+    expect(officialElapsedMinutes(start, exit)).toBe(414);
+    expect(officialElapsedMinutes(mealStart, "2026-12-07T17:30:00.000Z")).toBe(30);
+    expect(diffMinutes(start, mealStart)).toBe(295);
+    expect(officialElapsedMinutes(start, mealStart)).toBe(294);
   });
 });
 

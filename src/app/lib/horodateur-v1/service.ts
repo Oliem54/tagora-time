@@ -29,6 +29,7 @@ import {
 } from "@/app/lib/horodateur-retro-correction.shared";
 import {
   computeShiftPayableMinutes,
+  officialElapsedMinutes,
   resolveApprovedExceptionPayableMinutes,
 } from "@/app/lib/horodateur-v1/shift-payable.shared";
 import {
@@ -2866,8 +2867,38 @@ export async function recomputeShiftForDate(
   let unpaidBreakMinutes = 0;
   let unpaidLunchMinutes = 0;
   let workedMinutes = 0;
+  let segmentPayableStartAt: string | null = null;
+  let segmentUnpaidLunchMinutes = 0;
+  let segmentUnpaidBreakMinutes = 0;
   const anomalies: string[] = [];
   let state: HorodateurPhase1StateKind = "hors_quart";
+
+  const addClosedBreak = (startAt: string, endAt: string) => {
+    const duration = officialElapsedMinutes(startAt, endAt);
+    if (employee.pausePaid) {
+      paidBreakMinutes += duration;
+      return duration;
+    }
+    unpaidBreakMinutes += duration;
+    segmentUnpaidBreakMinutes += duration;
+    return duration;
+  };
+
+  const addClosedLunch = (startAt: string, endAt: string) => {
+    const duration = officialElapsedMinutes(startAt, endAt);
+    if (employee.lunchPaid) {
+      return duration;
+    }
+    unpaidLunchMinutes += duration;
+    segmentUnpaidLunchMinutes += duration;
+    return duration;
+  };
+
+  const beginPayableSegment = (payableStartAt: string) => {
+    segmentPayableStartAt = payableStartAt;
+    segmentUnpaidLunchMinutes = 0;
+    segmentUnpaidBreakMinutes = 0;
+  };
 
   const closeOpenSegment = (exitAt: string) => {
     const segmentStartMs = openSegmentStartAt
@@ -2889,26 +2920,27 @@ export async function recomputeShiftForDate(
 
     shiftEndAt = exitAt;
 
-    if (state === "en_quart" && workSegmentStartAt) {
-      workedMinutes += diffMinutes(workSegmentStartAt, exitAt);
-    } else if (state === "en_pause") {
-      const duration = pauseStartAt ? diffMinutes(pauseStartAt, exitAt) : 0;
-      if (employee.pausePaid) {
-        paidBreakMinutes += duration;
-      } else {
-        unpaidBreakMinutes += duration;
-      }
+    if (state === "en_pause" && pauseStartAt) {
+      addClosedBreak(pauseStartAt, exitAt);
       anomalies.push("punch_out pendant pause active (missing break_end).");
-    } else if (state === "en_diner") {
-      const duration = dinnerStartAt ? diffMinutes(dinnerStartAt, exitAt) : 0;
-      if (!employee.lunchPaid) {
-        unpaidLunchMinutes += duration;
-      }
+    } else if (state === "en_diner" && dinnerStartAt) {
+      addClosedLunch(dinnerStartAt, exitAt);
       anomalies.push("punch_out pendant diner actif (missing meal_end).");
+    }
+
+    if (segmentPayableStartAt) {
+      const span = officialElapsedMinutes(segmentPayableStartAt, exitAt);
+      workedMinutes += Math.max(
+        0,
+        span - segmentUnpaidLunchMinutes - segmentUnpaidBreakMinutes
+      );
     }
 
     workSegmentStartAt = null;
     openSegmentStartAt = null;
+    segmentPayableStartAt = null;
+    segmentUnpaidLunchMinutes = 0;
+    segmentUnpaidBreakMinutes = 0;
     pauseStartAt = null;
     dinnerStartAt = null;
     terrainStartAt = null;
@@ -2951,6 +2983,7 @@ export async function recomputeShiftForDate(
           workDate,
           scheduleStart: employee.scheduleStart,
         });
+        beginPayableSegment(workSegmentStartAt);
         state = "en_quart";
         continue;
       }
@@ -2963,6 +2996,7 @@ export async function recomputeShiftForDate(
           workDate,
           scheduleStart: employee.scheduleStart,
         });
+        beginPayableSegment(workSegmentStartAt);
         state = "en_quart";
       } else if (!shiftEndAt) {
         anomalies.push("Double punch_in detecte (overlap / missing_punch_out).");
@@ -2981,7 +3015,6 @@ export async function recomputeShiftForDate(
       if (state !== "en_quart" || !workSegmentStartAt) {
         anomalies.push("break_start sans quart actif.");
       } else {
-        workedMinutes += diffMinutes(workSegmentStartAt, eventOccurredAt);
         workSegmentStartAt = null;
         pauseStartAt = eventOccurredAt;
         state = "en_pause";
@@ -2993,12 +3026,7 @@ export async function recomputeShiftForDate(
       if (state !== "en_pause" || !pauseStartAt) {
         anomalies.push("break_end sans break_start.");
       } else {
-        const duration = diffMinutes(pauseStartAt, eventOccurredAt);
-        if (employee.pausePaid) {
-          paidBreakMinutes += duration;
-        } else {
-          unpaidBreakMinutes += duration;
-        }
+        const duration = addClosedBreak(pauseStartAt, eventOccurredAt);
         if (duration > resolveBreakLimitMinutes(employee)) {
           anomalies.push("Pause excessive detectee.");
         }
@@ -3013,7 +3041,6 @@ export async function recomputeShiftForDate(
       if (state !== "en_quart" || !workSegmentStartAt) {
         anomalies.push("meal_start sans quart actif.");
       } else {
-        workedMinutes += diffMinutes(workSegmentStartAt, eventOccurredAt);
         workSegmentStartAt = null;
         dinnerStartAt = eventOccurredAt;
         state = "en_diner";
@@ -3025,10 +3052,7 @@ export async function recomputeShiftForDate(
       if (state !== "en_diner" || !dinnerStartAt) {
         anomalies.push("meal_end sans meal_start.");
       } else {
-        const duration = diffMinutes(dinnerStartAt, eventOccurredAt);
-        if (!employee.lunchPaid) {
-          unpaidLunchMinutes += duration;
-        }
+        const duration = addClosedLunch(dinnerStartAt, eventOccurredAt);
         if (duration > resolveMealLimitMinutes(employee)) {
           anomalies.push("Pause repas excessive detectee.");
         }
@@ -3118,7 +3142,7 @@ export async function recomputeShiftForDate(
   );
   const grossMinutes =
     shiftStartAt && (shiftEndAt ?? lastOccurredAt)
-      ? diffMinutes(shiftStartAt, shiftEndAt ?? (lastOccurredAt as string))
+      ? officialElapsedMinutes(shiftStartAt, shiftEndAt ?? (lastOccurredAt as string))
       : 0;
   const payableMinutes = computeShiftPayableMinutes({
     workedMinutes,

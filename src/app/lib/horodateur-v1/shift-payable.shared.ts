@@ -42,6 +42,20 @@ export function resolveApprovedExceptionPayableMinutes(exception: {
   return Math.max(0, Math.floor(exception.impact_minutes ?? 0));
 }
 
+/**
+ * Official payroll minutes truncate a partial minute.
+ * This is the same rule as SQL `floor(extract(epoch from (end - start)) / 60)`.
+ * Provisional display keeps the rounded `diffMinutes` helper.
+ */
+export function officialElapsedMinutes(startIso: string, endIso: string): number {
+  const start = new Date(startIso).getTime();
+  const end = new Date(endIso).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    return 0;
+  }
+  return Math.floor((end - start) / 60000);
+}
+
 export function computeShiftPayableMinutes(options: {
   workedMinutes: number;
   unpaidBreakMinutes: number;
