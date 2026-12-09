@@ -404,7 +404,7 @@ describe("recomputeCurrentState after an automatic pending quart_fin", () => {
         currentState: persisted,
         pendingExceptions: [],
         eventsToday: [],
-        effectiveSchedule: { kind: "off" },
+        effectiveSchedule: { kind: "off", approvedScheduleException: true },
         now: new Date("2026-12-08T12:40:00.000Z"),
       }).canPunchNow
     ).toBe(false);
