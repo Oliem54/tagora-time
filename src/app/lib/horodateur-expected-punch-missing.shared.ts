@@ -80,6 +80,26 @@ export function expectedPunchRequiresMorningPunchIn(
 }
 
 /** Entrée matin réelle employé / direction — exclut les événements système inventés. */
+/** A system placeholder does not satisfy the expected punch, so priority can still escalate. */
+export function countsAsRealExpectedPunch(
+  event: {
+    event_type: string;
+    source_kind?: string | null;
+    actor_role?: string | null;
+  },
+  expectedEventType: string
+): boolean {
+  if (event.event_type !== expectedEventType) {
+    return false;
+  }
+
+  if (event.source_kind === "automatique" || event.actor_role === "systeme") {
+    return false;
+  }
+
+  return true;
+}
+
 export function isRealEmployeeMorningPunchInEvent(event: {
   event_type: string;
   source_kind?: string | null;

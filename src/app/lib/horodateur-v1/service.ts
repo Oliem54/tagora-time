@@ -39,6 +39,7 @@ import {
 } from "@/app/lib/horodateur-v1/employee-punch-eligibility.shared";
 import {
   formatAutoMissingExpectedPunchDetails,
+  countsAsRealExpectedPunch,
   expectedPunchRequiresMorningPunchIn,
   HORODATEUR_DEFAULT_LATENESS_TOLERANCE_MINUTES,
   HORODATEUR_DIRECTION_ABSENCE_ALERT_MINUTES,
@@ -2270,7 +2271,9 @@ function isExpectedPunchStillMissing(options: {
     });
   }
 
-  return !options.events.some((item) => item.event_type === options.expectedEventType);
+  return !options.events.some((item) =>
+    countsAsRealExpectedPunch(item, options.expectedEventType)
+  );
 }
 
 function findAutoMissingExpectedPunchException(options: {

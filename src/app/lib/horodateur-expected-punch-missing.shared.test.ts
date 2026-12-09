@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createEmptyWeeklyScheduleConfig } from "@/app/lib/weekly-schedule";
 
 import {
+  countsAsRealExpectedPunch,
   expectedPunchRequiresMorningPunchIn,
   hasRealMorningPunchInForWorkDay,
   HORODATEUR_DIRECTION_ABSENCE_ALERT_MINUTES,
@@ -10,6 +11,34 @@ import {
   resolveAutoMissingExceptionThresholdMinutes,
   resolveMissingPunchEscalationMinutes,
 } from "./horodateur-expected-punch-missing.shared";
+
+describe("horodateur expected punch missing — real punch", () => {
+  it("keeps an automatic pending exit from satisfying the expected punch", () => {
+    expect(
+      countsAsRealExpectedPunch(
+        {
+          event_type: "quart_fin",
+          source_kind: "automatique",
+          actor_role: "systeme",
+        },
+        "quart_fin"
+      )
+    ).toBe(false);
+  });
+
+  it("treats an employee exit as the expected punch", () => {
+    expect(
+      countsAsRealExpectedPunch(
+        {
+          event_type: "quart_fin",
+          source_kind: "employe",
+          actor_role: "employe",
+        },
+        "quart_fin"
+      )
+    ).toBe(true);
+  });
+});
 
 describe("horodateur expected punch missing — Phase 0 seuils", () => {
   it("aligne quart_debut sur 30 minutes pour AUTO_MISSING", () => {
