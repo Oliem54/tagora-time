@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { commissionsFetch } from "@/app/lib/commissions/commissions-api.client";
 import { formatCad, type TargetType } from "@/app/lib/commissions/commissions.shared";
+import { parseCommissionSalesCsv, type ParsedSaleCsvRow } from "@/app/lib/commissions/sales-ledger.shared";
 
 type SaleLine = {
   id: string;
@@ -53,6 +54,8 @@ export default function AdminCommissionSalesLedger({
   const [notes, setNotes] = useState("");
   const [correctsLineId, setCorrectsLineId] = useState("");
   const [csv, setCsv] = useState("");
+  const [importPreview, setImportPreview] = useState<ParsedSaleCsvRow[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -61,13 +64,13 @@ export default function AdminCommissionSalesLedger({
     );
     const payload = (await response.json().catch(() => ({}))) as LedgerResponse;
     if (!response.ok) {
+      setLoadFailed(true);
       setMessage(payload.error || "Impossible de charger le registre.");
-      setLines([]);
     } else {
+      setLoadFailed(false);
       setLedgerAvailable(payload.ledgerAvailable !== false);
       setLines(Array.isArray(payload.lines) ? payload.lines : []);
       setSaleDate((current) => current || payload.defaultSaleDate || "");
-      setMessage("");
     }
     setLoading(false);
   }, [objectiveId]);
@@ -114,7 +117,32 @@ export default function AdminCommissionSalesLedger({
     }
   }
 
+  function prepareImport() {
+    const parsed = parseCommissionSalesCsv(csv);
+    if (!parsed.ok) {
+      setImportPreview(null);
+      setMessage(parsed.error);
+      return;
+    }
+    const known = new Set(
+      lines
+        .map((line) => line.reference?.trim().toLowerCase())
+        .filter((reference): reference is string => Boolean(reference))
+    );
+    const duplicate = parsed.rows.find(
+      (row) => row.reference && known.has(row.reference.trim().toLowerCase())
+    );
+    if (duplicate?.reference) {
+      setImportPreview(null);
+      setMessage(`Référence déjà au registre : ${duplicate.reference}.`);
+      return;
+    }
+    setImportPreview(parsed.rows);
+    setMessage(`${parsed.rows.length} vente(s) prête(s). Confirmez avant d'écrire.`);
+  }
+
   async function submitImport() {
+    if (!importPreview || importPreview.length === 0) return;
     setSaving(true);
     setMessage("");
     try {
@@ -130,7 +158,8 @@ export default function AdminCommissionSalesLedger({
       };
       if (!response.ok) throw new Error(payload.error || "Import impossible.");
       setCsv("");
-      setMessage(`${payload.imported ?? 0} vente(s) importee(s).`);
+      setImportPreview(null);
+      setMessage(`${payload.imported ?? 0} vente(s) importée(s).`);
       await load();
       await onSaved();
     } catch (error) {
@@ -182,16 +211,37 @@ export default function AdminCommissionSalesLedger({
                 className="tagora-textarea"
                 rows={4}
                 value={csv}
-                onChange={(event) => setCsv(event.target.value)}
+                onChange={(event) => {
+                  setCsv(event.target.value);
+                  setImportPreview(null);
+                }}
                 placeholder={"date;reference;libelle;montant;nombre;notes"}
               />
               <button
                 type="button"
-                className="tagora-dark-action"
+                className="tagora-dark-outline-action"
                 disabled={saving || !csv.trim()}
+                onClick={prepareImport}
+              >
+                Vérifier le fichier
+              </button>
+              {importPreview ? (
+                <ul>
+                  {importPreview.map((row, index) => (
+                    <li key={`${index}-${row.saleDate}-${row.label}`}>
+                      {row.saleDate} · {row.label}
+                      {row.reference ? ` · ${row.reference}` : ""} · {formatCad(row.amount)}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <button
+                type="button"
+                className="tagora-dark-action"
+                disabled={saving || !importPreview}
                 onClick={() => void submitImport()}
               >
-                {saving ? "Import..." : "Importer les ventes"}
+                {saving ? "Import..." : "Confirmer l'importation"}
               </button>
             </label>
           ) : (
@@ -285,7 +335,9 @@ export default function AdminCommissionSalesLedger({
             </div>
           )}
           {lines.length === 0 ? (
-            <p className="ui-text-muted">Aucune ligne de vente.</p>
+            <p className="ui-text-muted">
+              {loadFailed ? "Le registre n'a pas pu être chargé." : "Aucune ligne de vente."}
+            </p>
           ) : (
             <ul className="commission-ledger-lines">
               {lines.map((line) => (

@@ -77,7 +77,8 @@ async function smsSentToday(employeeId: number, workDate: string): Promise<numbe
       .select("id", { count: "exact", head: true })
       .eq("chauffeur_id", employeeId)
       .eq("status", "sent")
-      .eq("metadata->>work_date", workDate);
+      .eq("metadata->>work_date", workDate)
+      .not("alert_type", "like", "horodateur_direction%");
     if (error) return 0;
     return count ?? 0;
   } catch {
@@ -165,7 +166,12 @@ export async function processPremiumPunchSms(): Promise<{
           nowMinutes: currentMinutes,
         });
         const already = await alreadyAlert(employee.employeeId, workDate, "horodateur_preventive:quart_fin");
-        if (decision.sendEmployeeSms && employee.phoneNumber) {
+        if (
+          decision.sendEmployeeSms &&
+          employee.phoneNumber &&
+          employee.alertSmsEnabled !== false &&
+          employee.smsAlertQuartFin
+        ) {
           const link = await createSmsActionLink({
             organizationId,
             employeeId: employee.employeeId,
@@ -214,77 +220,6 @@ export async function processPremiumPunchSms(): Promise<{
 
       const category = categoryForPunchEvent(expected.eventType, "missing");
       if (!category) continue;
-      const breakOrMeal =
-        category === "missing_break_start" ||
-        category === "missing_break_end" ||
-        category === "missing_meal_start" ||
-        category === "missing_meal_end";
-      if (breakOrMeal && employee.phoneNumber) {
-        const employeeAlert = `horodateur_employee_expected_punch:${expected.eventType}`;
-        const employeeAlready = await alreadyAlert(
-          employee.employeeId,
-          workDate,
-          employeeAlert,
-          undefined,
-          expected.scheduledLabel
-        );
-        const employeeDecision = decideNotification({
-          config,
-          employee: person,
-          category,
-          elapsedMinutes: elapsed,
-          alreadySent: employeeAlready,
-          responseReceived: stopped,
-          approvedAbsence: absent.has(employee.employeeId),
-          realPunchPresent: realPunch,
-          punchRequiredBySchedule: true,
-          employeeSmsSentToday: sentToday,
-          directionSmsSentToday: 0,
-          directionRecipientCount: 0,
-          nowMinutes: currentMinutes,
-        });
-        if (employeeDecision.sendEmployeeSms) {
-          const link = await createSmsActionLink({
-            organizationId,
-            employeeId: employee.employeeId,
-            audience: "employee",
-            recipientRef: String(employee.employeeId),
-            eventType: expected.eventType,
-            workDate,
-            scheduledLabel: expected.scheduledLabel,
-            ttlMinutes: config.tokenTtlMinutes,
-          });
-          const rendered = renderSmsTemplate(templateBody(config.templates.fr, category), {
-            nom: person.fullName,
-            heure: expected.scheduledLabel,
-            evenement: category,
-            lien: link ?? "",
-          });
-          if (!rendered.rejected) {
-            const sms = await sendSmsToPhone({ phone: employee.phoneNumber, body: rendered.body });
-            await insertHorodateurSmsAlertLog({
-              userId: employee.authUserId,
-              chauffeurId: employee.employeeId,
-              companyContext: employee.primaryCompany,
-              alertType: employeeAlert,
-              message: expected.scheduledLabel,
-              status: sms.sent ? "sent" : "failed",
-              relatedTable: null,
-              relatedId: null,
-              metadata: {
-                work_date: workDate,
-                event_type: expected.eventType,
-                scheduled_at: expected.scheduledLabel,
-                sms_skipped: sms.skipped,
-                sms_reason: sms.reason,
-                delivery_status: sms.sent ? "accepted" : sms.skipped ? "skipped" : "failed",
-                provider_sid: sms.providerSid ?? null,
-              },
-              sentAt: sms.sent ? new Date().toISOString() : null,
-            });
-          }
-        }
-      }
       const preview = previewRecipients({ config, employee: person, category });
       const decision = decideNotification({
         config,

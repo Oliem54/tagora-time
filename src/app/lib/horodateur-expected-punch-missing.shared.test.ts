@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import { createEmptyWeeklyScheduleConfig } from "@/app/lib/weekly-schedule";
 
 import {
+  appendSmsDeclaration,
   countsAsRealExpectedPunch,
+  formatAutoMissingExpectedPunchDetails,
+  smsDeclarationLine,
   expectedPunchRequiresMorningPunchIn,
   hasRealMorningPunchInForWorkDay,
   HORODATEUR_DIRECTION_ABSENCE_ALERT_MINUTES,
@@ -160,5 +163,20 @@ describe("horodateur — garde punch matin obligatoire", () => {
         { current_state: "en_quart" }
       )
     ).toBe(true);
+  });
+
+  it("keeps a recorded declaration when the official note is rewritten", () => {
+    const fresh = formatAutoMissingExpectedPunchDetails({
+      eventType: "quart_fin",
+      workDate: "2026-12-09",
+      scheduledLabel: "15:30",
+      priority: true,
+      priorityMinutes: 15,
+    });
+    const line = smsDeclarationLine("still", "15:30");
+    const merged = appendSmsDeclaration(fresh, `ancien texte\n${line}`);
+    expect(merged).toContain("Priorité direction");
+    expect(merged).toContain(line);
+    expect(appendSmsDeclaration(merged, line)).toBe(merged);
   });
 });

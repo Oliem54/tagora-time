@@ -90,6 +90,7 @@ export default function AdminCommissionsPageClient() {
   const { user, loading: accessLoading, fixturePersona } = useCurrentAccess();
 
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error" | null>(null);
@@ -101,12 +102,16 @@ export default function AdminCommissionsPageClient() {
   const [createForm, setCreateForm] = useState<CreateFormState>(() => emptyForm());
   const [actionKey, setActionKey] = useState<string | null>(null);
   const [ledgerObjectiveId, setLedgerObjectiveId] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [objectiveStatus, setObjectiveStatus] = useState("tous");
+  const [entryStatus, setEntryStatus] = useState("tous");
+  const [periodFilter, setPeriodFilter] = useState("toutes");
+  const [teamFilter, setTeamFilter] = useState("toutes");
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    setMessage("");
-    setMessageType(null);
 
+    try {
     const [summaryRes, objectivesRes, entriesRes, chauffeursRes] = await Promise.all([
       commissionsFetch("/api/direction/commissions/summary"),
       commissionsFetch("/api/direction/commissions/objectives"),
@@ -133,9 +138,7 @@ export default function AdminCommissionsPageClient() {
     };
 
     if (!summaryRes.ok || !objectivesRes.ok || !entriesRes.ok) {
-      setSummary(null);
-      setObjectives([]);
-      setEntries([]);
+      setLoadFailed(true);
       setMessage(
         summaryJson.error ||
           objectivesJson.error ||
@@ -144,6 +147,7 @@ export default function AdminCommissionsPageClient() {
       );
       setMessageType("error");
     } else {
+      setLoadFailed(false);
       setSummary(summaryJson.summary ?? null);
       setObjectives(Array.isArray(objectivesJson.objectives) ? objectivesJson.objectives : []);
       setEntries(Array.isArray(entriesJson.entries) ? entriesJson.entries : []);
@@ -174,7 +178,13 @@ export default function AdminCommissionsPageClient() {
       setChauffeurs([]);
     }
 
-    setLoading(false);
+    } catch {
+      setLoadFailed(true);
+      setMessage("Impossible de charger le module commissions.");
+      setMessageType("error");
+    } finally {
+      setLoading(false);
+    }
   }, [fixturePersona]);
 
   useEffect(() => {
@@ -204,6 +214,50 @@ export default function AdminCommissionsPageClient() {
       },
     ],
     [summary]
+  );
+
+  const periods = useMemo(
+    () =>
+      Array.from(
+        new Set(objectives.map((item) => item.period_start.slice(0, 7)).filter((item) => item.length >= 7))
+      ).sort(),
+    [objectives]
+  );
+  const teams = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          objectives
+            .map((item) => item.team_name?.trim() ?? "")
+            .filter((item) => item.length > 0)
+        )
+      ).sort(),
+    [objectives]
+  );
+  const filteredObjectives = useMemo(
+    () =>
+      objectives.filter((objective) => {
+        const status = objective.computed_status ?? objective.status;
+        const haystack = `${objective.title} ${assigneeLabel(objective)} ${objective.team_name ?? ""}`.toLowerCase();
+        if (query.trim() && !haystack.includes(query.trim().toLowerCase())) return false;
+        if (objectiveStatus !== "tous" && status !== objectiveStatus) return false;
+        if (teamFilter !== "toutes" && (objective.team_name ?? "") !== teamFilter) return false;
+        if (periodFilter !== "toutes" && !objective.period_start.startsWith(periodFilter)) return false;
+        return true;
+      }),
+    [objectives, query, objectiveStatus, teamFilter, periodFilter]
+  );
+  const filteredEntries = useMemo(
+    () =>
+      entries.filter((entry) => {
+        const haystack = `${entry.label} ${entry.assignee_label ?? ""} ${entry.objective_title ?? ""} ${entry.team_name ?? ""}`.toLowerCase();
+        if (query.trim() && !haystack.includes(query.trim().toLowerCase())) return false;
+        if (entryStatus !== "tous" && entry.status !== entryStatus) return false;
+        if (teamFilter !== "toutes" && (entry.team_name ?? "") !== teamFilter) return false;
+        if (periodFilter !== "toutes" && !entry.period_start.startsWith(periodFilter)) return false;
+        return true;
+      }),
+    [entries, query, entryStatus, teamFilter, periodFilter]
   );
 
   async function createObjective(publish: boolean) {
@@ -359,6 +413,11 @@ export default function AdminCommissionsPageClient() {
   }
 
   async function recalculateObjective(objectiveId: string) {
+    const objective = objectives.find((item) => item.id === objectiveId);
+    const confirmed = window.confirm(
+      `Recalculer les commissions de « ${objective?.title ?? "cet objectif"} » ? Les montants suivront les règles déjà enregistrées.`
+    );
+    if (!confirmed) return;
     setActionKey(`recalc:${objectiveId}`);
     try {
       const res = await commissionsFetch(
@@ -406,6 +465,17 @@ export default function AdminCommissionsPageClient() {
   }
 
   async function patchEntry(entryId: string, action: "validate" | "pay" | "cancel") {
+    const entry = entries.find((item) => item.id === entryId);
+    if (action === "pay" || action === "cancel") {
+      const amount = entry ? formatCad(entry.calculated_amount) : "ce montant";
+      const label = entry?.label ?? "cette commission";
+      const confirmed = window.confirm(
+        action === "pay"
+          ? `Déclarer « ${label} » (${amount}) comme payée ? Cela change le statut dans HORORA. Ce n'est pas un virement.`
+          : `Annuler la commission « ${label} » (${amount}) ?`
+      );
+      if (!confirmed) return;
+    }
     setActionKey(`${action}:${entryId}`);
     try {
       const res = await commissionsFetch(`/api/direction/commissions/entries/${entryId}`, {
@@ -460,6 +530,7 @@ export default function AdminCommissionsPageClient() {
         </AppCard>
       </Link>
 
+      {summary && !loadFailed ? (
       <section className="admin-commissions-metric-grid">
         {kpiCards.map((card) => (
           <AdminCommissionsMetricCard
@@ -470,6 +541,12 @@ export default function AdminCommissionsPageClient() {
           />
         ))}
       </section>
+      ) : loadFailed ? (
+        <p className="ui-text-muted">
+          Les totaux ne sont pas affichés tant que le chargement n'a pas réussi.{" "}
+          <button type="button" onClick={() => void loadData()}>Réessayer</button>
+        </p>
+      ) : null}
 
       <div className="commissions-toolbar">
         <button
@@ -624,6 +701,11 @@ export default function AdminCommissionsPageClient() {
                 />
               </label>
             ) : null}
+            {createForm.rule_type === "tier_bonus" ? (
+              <p className="ui-text-muted">
+                Ce formulaire enregistre un bonus initial au seuil 0. Il ne crée pas d'autres paliers.
+              </p>
+            ) : null}
             {createForm.rule_type === "percentage" ? (
               <label className="tagora-field">
                 <span className="tagora-label">Pourcentage (%)</span>
@@ -670,13 +752,50 @@ export default function AdminCommissionsPageClient() {
         </SectionCard>
       ) : null}
 
+      <div className="commissions-toolbar">
+        <input
+          className="tagora-input"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Employé, équipe ou titre"
+        />
+        <select className="tagora-input" value={periodFilter} onChange={(event) => setPeriodFilter(event.target.value)}>
+          <option value="toutes">Toutes les périodes</option>
+          {periods.map((period) => (
+            <option key={period} value={period}>{period}</option>
+          ))}
+        </select>
+        <select className="tagora-input" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)}>
+          <option value="toutes">Toutes les équipes</option>
+          {teams.map((team) => (
+            <option key={team} value={team}>{team}</option>
+          ))}
+        </select>
+        <select className="tagora-input" value={objectiveStatus} onChange={(event) => setObjectiveStatus(event.target.value)}>
+          <option value="tous">Tous les objectifs</option>
+          {Object.entries(OBJECTIVE_STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <select className="tagora-input" value={entryStatus} onChange={(event) => setEntryStatus(event.target.value)}>
+          <option value="tous">Toutes les commissions</option>
+          {Object.entries(COMMISSION_STATUS_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+      </div>
+
       <div className="commissions-panels">
-        <SectionCard title="Objectifs" subtitle="Performance par employe, representant ou equipe.">
-          {objectives.length === 0 ? (
-            <p className="ui-text-muted">Aucun objectif pour le moment.</p>
+        <SectionCard title="Objectifs" subtitle="Progression par employé ou par équipe. La règle de calcul reste celle enregistrée à la création.">
+          {loadFailed && objectives.length === 0 ? (
+            <p className="ui-text-muted">Les objectifs n'ont pas pu être chargés.</p>
+          ) : filteredObjectives.length === 0 ? (
+            <p className="ui-text-muted">
+              {objectives.length === 0 ? "Aucun objectif pour le moment." : "Aucun objectif pour ces filtres."}
+            </p>
           ) : (
             <div className="commissions-list">
-              {objectives.map((objective) => {
+              {filteredObjectives.map((objective) => {
                 const status = objective.computed_status ?? objective.status;
                 return (
                   <AppCard key={objective.id} className="commissions-list-item">
@@ -708,7 +827,7 @@ export default function AdminCommissionsPageClient() {
                         disabled={actionKey != null}
                         onClick={() => void editObjective(objective)}
                       >
-                        Modifier
+                        Modifier le titre
                       </button>
                       {objective.status === "draft" ? (
                         <button
@@ -775,12 +894,19 @@ export default function AdminCommissionsPageClient() {
           )}
         </SectionCard>
 
-        <SectionCard title="Commissions" subtitle="Estimees, a valider et payees.">
-          {entries.length === 0 ? (
-            <p className="ui-text-muted">Aucune commission calculee.</p>
+        <SectionCard
+          title="Commissions"
+          subtitle="Estimées, à valider et payées. Un statut payé est une déclaration dans HORORA, pas un virement."
+        >
+          {loadFailed && entries.length === 0 ? (
+            <p className="ui-text-muted">Les commissions n'ont pas pu être chargées.</p>
+          ) : filteredEntries.length === 0 ? (
+            <p className="ui-text-muted">
+              {entries.length === 0 ? "Aucune commission calculée." : "Aucune commission pour ces filtres."}
+            </p>
           ) : (
             <div className="commissions-list">
-              {entries.map((entry) => (
+              {filteredEntries.map((entry) => (
                 <AppCard key={entry.id} className="commissions-list-item">
                   <div className="commissions-list-head">
                     <div>

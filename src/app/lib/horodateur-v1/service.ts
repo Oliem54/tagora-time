@@ -38,6 +38,7 @@ import {
   shouldIgnorePaidOperationalEvent,
 } from "@/app/lib/horodateur-v1/employee-punch-eligibility.shared";
 import {
+  appendSmsDeclaration,
   formatAutoMissingExpectedPunchDetails,
   countsAsRealExpectedPunch,
   expectedPunchRequiresMorningPunchIn,
@@ -59,11 +60,17 @@ import {
 } from "@/app/lib/horodateur-premium-2027/notification-center.server";
 import {
   categoryForPunchEvent,
+  defaultNotificationCenterConfig,
   HORORA_SMS_CATCHUP_MAX_MINUTES,
+  isQuietHour,
   minutesAfterScheduled,
   resolveEffectiveAlert,
 } from "@/app/lib/horodateur-premium-2027/notification-policy.shared";
-import { createSmsActionLink } from "@/app/lib/horodateur-premium-2027/sms-action.server";
+import {
+  createSmsActionLink,
+  hasSmsReminderStop,
+  loadSmsDeclarationLine,
+} from "@/app/lib/horodateur-premium-2027/sms-action.server";
 import type { AppRole } from "@/app/lib/auth/roles";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 import { normalizePhoneToTwilioE164 } from "@/app/lib/timeclock-api.shared";
@@ -2019,6 +2026,23 @@ export async function processLateEmployeeNotifications() {
   };
 }
 
+async function countEmployeeReminderSms(employeeId: number, workDate: string): Promise<number> {
+  try {
+    const supabase = createAdminSupabaseClient();
+    const { count, error } = await supabase
+      .from("sms_alerts_log")
+      .select("id", { count: "exact", head: true })
+      .eq("chauffeur_id", employeeId)
+      .eq("status", "sent")
+      .eq("metadata->>work_date", workDate)
+      .not("alert_type", "like", "horodateur_direction%");
+    if (error) return 0;
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
 export async function processExpectedPunchSmsNotifications(options?: {
   toleranceMinutes?: number;
 }) {
@@ -2138,8 +2162,10 @@ export async function processExpectedPunchSmsNotifications(options?: {
         continue;
       }
 
+      let center = employee.organizationId
+        ? centerByOrganization.get(employee.organizationId)
+        : undefined;
       if (employee.organizationId) {
-        let center = centerByOrganization.get(employee.organizationId);
         if (!center) {
           center = await loadNotificationCenter(employee.organizationId);
           centerByOrganization.set(employee.organizationId, center);
@@ -2168,6 +2194,44 @@ export async function processExpectedPunchSmsNotifications(options?: {
             }
           }
         }
+      }
+
+      const policy = center?.persisted
+        ? center.config
+        : defaultNotificationCenterConfig(employee.organizationId ?? "local");
+      if (isQuietHour(currentMinutes, policy.quietHours)) {
+        processed.push({
+          employeeId: employee.employeeId,
+          eventType: expected.eventType,
+          status: "rule_disabled",
+        });
+        continue;
+      }
+      if (
+        employee.organizationId &&
+        isInteractivePunchEvent(expected.eventType) &&
+        (await hasSmsReminderStop({
+          organizationId: employee.organizationId,
+          employeeId: employee.employeeId,
+          eventType: expected.eventType,
+          workDate,
+        }))
+      ) {
+        processed.push({
+          employeeId: employee.employeeId,
+          eventType: expected.eventType,
+          status: "already_notified",
+        });
+        continue;
+      }
+      const remindersToday = await countEmployeeReminderSms(employee.employeeId, workDate);
+      if (remindersToday >= policy.employeeDailySmsLimit) {
+        processed.push({
+          employeeId: employee.employeeId,
+          eventType: expected.eventType,
+          status: "rule_disabled",
+        });
+        continue;
       }
 
       if (!employeeWantsPunchSmsForEvent(employee, expected.eventType)) {
@@ -2540,13 +2604,16 @@ export async function processMissingExpectedPunchEscalation() {
             exceptionId: existingException.id,
             impactMinutes: minutesSinceScheduled,
             reasonLabel: MISSING_EXPECTED_PUNCH_PRIORITY_REASON_LABEL,
-            details: formatAutoMissingExpectedPunchDetails({
-              eventType: expected.eventType,
-              workDate,
-              scheduledLabel: expected.scheduledLabel,
-              priority: true,
-              priorityMinutes,
-            }),
+            details: appendSmsDeclaration(
+              formatAutoMissingExpectedPunchDetails({
+                eventType: expected.eventType,
+                workDate,
+                scheduledLabel: expected.scheduledLabel,
+                priority: true,
+                priorityMinutes,
+              }),
+              existingException.details
+            ),
           });
 
           console.info("[horodateur-missing-expected-punch] priority_escalated", {
@@ -2602,6 +2669,22 @@ export async function processMissingExpectedPunchEscalation() {
         continue;
       }
 
+      const recordedDeclaration = employee.organizationId
+        ? await loadSmsDeclarationLine({
+            organizationId: employee.organizationId,
+            employeeId: employee.employeeId,
+            eventType: expected.eventType,
+            workDate,
+          })
+        : null;
+      const missingDetails = appendSmsDeclaration(
+        formatAutoMissingExpectedPunchDetails({
+          eventType: expected.eventType,
+          workDate,
+          scheduledLabel: expected.scheduledLabel,
+        }),
+        recordedDeclaration
+      );
       const occurredAt = buildTorontoTimestamp(workDate, expected.scheduledLabel, now);
       const existingShift = await getShiftByEmployeeAndWorkDate(employee.employeeId, workDate);
       const eventDates = resolveEventDates(occurredAt);
@@ -2617,11 +2700,7 @@ export async function processMissingExpectedPunchEscalation() {
         actorRole: "systeme",
         sourceKind: "automatique",
         companyContext,
-        note: formatAutoMissingExpectedPunchDetails({
-          eventType: expected.eventType,
-          workDate,
-          scheduledLabel: expected.scheduledLabel,
-        }),
+        note: missingDetails,
         relatedEventId: null,
         isManualCorrection: false,
         status: "en_attente",
@@ -2636,11 +2715,7 @@ export async function processMissingExpectedPunchEscalation() {
         sourceEventId: event.id,
         exceptionType: "missing_punch_adjustment",
         reasonLabel: MISSING_EXPECTED_PUNCH_REASON_LABEL,
-        details: formatAutoMissingExpectedPunchDetails({
-          eventType: expected.eventType,
-          workDate,
-          scheduledLabel: expected.scheduledLabel,
-        }),
+        details: missingDetails,
         impactMinutes: minutesSinceScheduled,
         requestedByUserId: null,
       });

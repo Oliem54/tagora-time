@@ -397,6 +397,10 @@ export default function AdminCommissionBookAccessClient() {
       setMessageType("error");
       return;
     }
+    const confirmed = window.confirm(
+      "Retirer cet accès au livre ? La personne ne pourra plus le consulter. Aucun accès déjà retiré n'est restauré."
+    );
+    if (!confirmed) return;
 
     setActionKey(grantId);
     setMessage("");

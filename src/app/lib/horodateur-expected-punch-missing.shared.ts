@@ -266,6 +266,26 @@ export function formatAutoMissingExpectedPunchDetails(options: {
   return `${marker}\n${label} prévu à ${options.scheduledLabel} — punch non enregistré.${priorityLine}`;
 }
 
+export function smsDeclarationLine(choice: string, when: string): string {
+  return `Déclaration ${choice} pour ${when}. Distincte d'un pointage physique. Non approuvée.`;
+}
+
+export function appendSmsDeclaration(
+  details: string,
+  priorOrLine: string | null | undefined
+): string {
+  if (!priorOrLine) return details;
+  const lines = priorOrLine
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("Déclaration "));
+  let next = details;
+  for (const line of lines) {
+    if (!next.includes(line)) next = `${next}\n${line}`;
+  }
+  return next;
+}
+
 export function expectedPunchAdminLabel(eventType: AutoMissingExpectedPunchEventType) {
   return EXPECTED_PUNCH_ADMIN_LABELS[eventType];
 }

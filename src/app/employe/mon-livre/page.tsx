@@ -368,7 +368,9 @@ export default function EmployeMonLivrePage() {
         title="Mes objectifs"
         subtitle="Objectifs et commissions liés à votre profil uniquement."
       >
-        {objectives.length === 0 ? (
+        {errorMessage ? (
+          <p className="tagora-note">La liste n'est pas affichée tant que le chargement n'a pas réussi.</p>
+        ) : objectives.length === 0 ? (
           <AppCard tone="muted" className="employe-sales-book-empty">
             <BookOpen size={28} strokeWidth={2} aria-hidden />
             <p className="employe-sales-book-empty-title">Votre livre sera disponible ici</p>

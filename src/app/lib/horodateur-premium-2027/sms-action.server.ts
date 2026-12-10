@@ -2,7 +2,11 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 
-import { parseAutoMissingExpectedPunchMarker } from "@/app/lib/horodateur-expected-punch-missing.shared";
+import {
+  appendSmsDeclaration,
+  parseAutoMissingExpectedPunchMarker,
+  smsDeclarationLine,
+} from "@/app/lib/horodateur-expected-punch-missing.shared";
 import {
   listExceptionsForEmployeeWorkDate,
   updateExceptionEscalationFields,
@@ -132,6 +136,36 @@ export async function readSmsAction(rawToken: string): Promise<SmsActionView> {
   };
 }
 
+export async function loadSmsDeclarationLine(options: {
+  organizationId: string;
+  employeeId: number;
+  eventType: string;
+  workDate: string;
+}): Promise<string | null> {
+  try {
+    const supabase = createAdminSupabaseClient();
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select("choice, declared_time, scheduled_label")
+      .eq("organization_id", options.organizationId)
+      .eq("employee_id", options.employeeId)
+      .eq("event_type", options.eventType)
+      .eq("work_date", options.workDate)
+      .not("used_at", "is", null)
+      .order("used_at", { ascending: false })
+      .limit(1);
+    if (error || !data?.[0] || typeof data[0].choice !== "string") return null;
+    if (!choiceStopsReminders(data[0].choice as InteractiveChoice)) return null;
+    const when =
+      typeof data[0].declared_time === "string" && data[0].declared_time.trim()
+        ? data[0].declared_time.trim()
+        : String(data[0].scheduled_label ?? "");
+    return smsDeclarationLine(data[0].choice, when);
+  } catch {
+    return null;
+  }
+}
+
 export async function hasSmsReminderStop(options: {
   organizationId: string;
   employeeId: number;
@@ -230,8 +264,8 @@ async function attachDeclarationToExistingException(options: {
     });
     if (!match) return;
     const when = options.declaredTime ?? options.scheduledLabel;
-    const line = `Déclaration ${options.choice} pour ${when}. Soumise ${new Date().toISOString()}. Distincte d'un pointage physique. Non approuvée.`;
-    const details = [match.details, line].filter(Boolean).join("\n");
+    const line = smsDeclarationLine(options.choice, when);
+    const details = appendSmsDeclaration(match.details ?? "", line);
     await updateExceptionEscalationFields({
       exceptionId: match.id,
       details,
