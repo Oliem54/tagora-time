@@ -70,9 +70,25 @@ const OPERATIONS_DIRECTION: HororaNavItem[] = [
   { id: "vehicules", href: "/direction/ressources/vehicules", label: "Véhicules", icon: Car, group: "Opérations" },
 ];
 
+const PERSONAL_PUNCH_NAV: HororaNavItem = {
+  id: "punch",
+  href: "/employe/horodateur",
+  label: "Mon horodateur",
+  icon: Clock3,
+  group: "Aujourd'hui",
+};
+
+const TEAM_PUNCH_NAV: HororaNavItem = {
+  id: "live",
+  href: "/direction/horodateur",
+  label: "Gestion des pointages",
+  icon: Activity,
+  group: "Équipe et temps",
+};
+
 const EMPLOYEE_NAV: HororaNavItem[] = [
   { id: "dashboard", href: "/employe/dashboard", label: "Aujourd'hui", icon: LayoutDashboard, group: "Aujourd'hui" },
-  { id: "punch", href: "/employe/horodateur", label: "Pointage", icon: Clock3, group: "Équipe et temps" },
+  PERSONAL_PUNCH_NAV,
   { id: "profil", href: "/employe/profil", label: "Profil", icon: UserRound, group: "Équipe et temps" },
   { id: "livraisons", href: "/employe/livraisons", label: "Livraisons", icon: Truck, group: "Opérations" },
   { id: "ramassages", href: "/employe/livraisons?view=ramassages", label: "Ramassages", icon: Package, group: "Opérations" },
@@ -82,7 +98,8 @@ const EMPLOYEE_NAV: HororaNavItem[] = [
 
 const DIRECTION_NAV: HororaNavItem[] = [
   { id: "dashboard", href: "/direction/dashboard", label: "Aujourd'hui", icon: LayoutDashboard, group: "Aujourd'hui" },
-  { id: "live", href: "/direction/horodateur", label: "Horodateur live", icon: Activity, group: "Équipe et temps" },
+  PERSONAL_PUNCH_NAV,
+  TEAM_PUNCH_NAV,
   { id: "registre", href: "/direction/horodateur/registre", label: "Registre", icon: FileSpreadsheet, group: "Équipe et temps" },
   { id: "quarts", href: "/direction/horodateur/quarts", label: "Quarts passés", icon: CalendarRange, group: "Équipe et temps" },
   { id: "effectifs", href: "/direction/effectifs", label: "Effectifs", icon: Users, group: "Équipe et temps" },
@@ -93,7 +110,8 @@ const DIRECTION_NAV: HororaNavItem[] = [
 
 const ADMIN_NAV: HororaNavItem[] = [
   { id: "dashboard", href: "/admin/dashboard", label: "Aujourd'hui", icon: LayoutDashboard, group: "Aujourd'hui" },
-  { id: "live", href: "/direction/horodateur", label: "Horodateur live", icon: Activity, group: "Équipe et temps" },
+  PERSONAL_PUNCH_NAV,
+  TEAM_PUNCH_NAV,
   { id: "registre", href: "/direction/horodateur/registre", label: "Registre", icon: FileSpreadsheet, group: "Équipe et temps" },
   { id: "quarts", href: "/direction/horodateur/quarts", label: "Quarts passés", icon: CalendarRange, group: "Équipe et temps" },
   { id: "employes", href: "/direction/ressources/employes", label: "Employés", icon: Users, group: "Équipe et temps" },

@@ -100,15 +100,57 @@ function capabilityListed(
   return (capabilities ?? []).some((item) => item === capability);
 }
 
+function isPersonalClockCapability(
+  capability: string
+): capability is HororaPersonalPunchCapability | "view_own_hours" | "request_own_correction" {
+  return (
+    isHororaPersonalPunchCapability(capability) ||
+    capability === "view_own_hours" ||
+    capability === "request_own_correction"
+  );
+}
+
 function grantCoversCapability(
   grant: HororaPersonalPunchGrantRecord,
-  capability: HororaPersonalPunchCapability
+  capability: HororaPersonalPunchCapability | "view_own_hours" | "request_own_correction"
 ) {
+  if (capability === "view_own_hours" || capability === "request_own_correction") {
+    return (
+      capabilityListed(grant.capabilities, "punch_in_out") &&
+      capabilityListed(grant.capabilities, "punch_break_meal")
+    );
+  }
   if (!capabilityListed(grant.capabilities, capability)) return false;
   if (capability === "punch_in_out") {
     return capabilityListed(grant.capabilities, "punch_break_meal");
   }
   return true;
+}
+
+export function hororaPersonalPunchRefusalMessage(
+  reason: HororaPersonalPunchDecisionReason
+): string {
+  switch (reason) {
+    case "grant_absent":
+      return "L'autorisation de pointage personnel est absente pour ce compte. Le rôle de direction, d'administration ou de propriétaire ne l'accorde pas.";
+    case "grant_revoked":
+      return "L'autorisation de pointage personnel est révoquée.";
+    case "grant_expired":
+      return "L'autorisation de pointage personnel est expirée.";
+    case "grant_inactive":
+      return "L'autorisation de pointage personnel est inactive.";
+    case "grant_capability_missing":
+      return "L'autorisation de pointage personnel ne couvre pas cette action.";
+    case "employee_inactive":
+      return "La fiche employé est inactive. Le pointage personnel est bloqué.";
+    case "auth_user_mismatch":
+      return "La fiche employé n'est pas liée à ce compte.";
+    case "organization_mismatch":
+    case "company_mismatch":
+      return "La fiche employé ne correspond pas à l'entreprise de cette session.";
+    default:
+      return "Le pointage personnel n'est pas autorisé pour ce compte.";
+  }
 }
 
 function isExpired(expiresAt: string | null, nowIso: string) {
@@ -147,10 +189,10 @@ export function evaluateHororaPersonalPunchGrant(input: {
   if (input.lookupFailed) {
     return { allowed: false, reason: input.lookupFailed };
   }
-  if (input.portalRole !== "direction") {
+  if (input.portalRole !== "direction" && input.portalRole !== "admin") {
     return { allowed: false, reason: "role_not_direction" };
   }
-  if (!isHororaPersonalPunchCapability(input.capability)) {
+  if (!isPersonalClockCapability(input.capability)) {
     return { allowed: false, reason: "capability_not_personal_punch" };
   }
   const capability = input.capability;

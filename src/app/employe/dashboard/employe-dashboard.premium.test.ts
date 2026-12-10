@@ -26,7 +26,7 @@ describe("HORORA employee dashboard Premium 2027", () => {
     expect(page).toContain("EmployeDashboardWelcome");
     expect(page).toContain('title="Accès"');
     expect(page).not.toContain('title="Acces"');
-    expect(page).toContain('label="Ouvrir le pointage"');
+    expect(page).toContain('label="Ouvrir mon horodateur"');
     expect(page).toContain("punch.submitPunch");
     expect(page).toContain("EmployeePunchGeolocationDialog");
     expect(page).toContain('label="Ouvrir"');

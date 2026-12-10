@@ -46,3 +46,4 @@ next-env.d.ts
 # Local package exclusions. Not part of an isolated deployment.
 supabase/.temp/cli-latest
 scripts/qa/
+/docs/premium-2027-audit/

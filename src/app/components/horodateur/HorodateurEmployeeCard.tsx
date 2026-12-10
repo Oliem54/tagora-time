@@ -90,7 +90,7 @@ export default function HorodateurEmployeeCard({
     return (
       <AppCard tone="muted">
         <p className="ui-text-muted" style={{ margin: 0 }}>
-          La permission terrain est requise pour utiliser l&apos;horodateur.
+          La permission terrain est requise pour utiliser l&apos;horodateur. L&apos;autorisation de pointage personnel est vérifiée par le serveur.
         </p>
       </AppCard>
     );

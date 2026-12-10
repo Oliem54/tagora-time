@@ -92,7 +92,7 @@ describe("nominative direction personal punch grant", () => {
     ).toEqual({ allowed: false, reason: "grant_absent" });
   });
 
-  it("refuses an administrator even when a grant row exists", () => {
+  it("allows an administrator only when the personal punch grant is active", () => {
     expect(hororaPortalRoleAllows("admin", "punch_in_out")).toBe(false);
     expect(
       evaluateHororaPersonalPunchGrant({
@@ -104,7 +104,18 @@ describe("nominative direction personal punch grant", () => {
         grants: [grant()],
         nowIso,
       })
-    ).toEqual({ allowed: false, reason: "role_not_direction" });
+    ).toEqual({ allowed: true, reason: "grant_active" });
+    expect(
+      evaluateHororaPersonalPunchGrant({
+        portalRole: "admin",
+        capability: "view_own_hours",
+        callerAuthUserId: authUserId,
+        sessionOrganizationId: organizationId,
+        employee: employee(),
+        grants: [],
+        nowIso,
+      })
+    ).toEqual({ allowed: false, reason: "grant_absent" });
   });
 
   it("leaves the regular employee punch role unchanged", () => {

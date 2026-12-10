@@ -34,7 +34,7 @@ export function isCanonicalNexusUserId(value: string | null | undefined): boolea
 }
 
 export const HORORA_AUTHORIZED_DIRECTORY_BLOCKER =
-  "HORORA ne lit pas AuthorizedModuleDirectory. Les dossiers employés déjà présents s'affichent sans première connexion HORORA. Un utilisateur seulement autorisé dans Nexus reste invisible tant qu'une lecture seule UserModuleAccess tagora_time n'est pas branchée. L'absence de cette lecture n'est pas une révocation." as const;
+  "L'annuaire central n'est pas lu par cet écran. Les fiches employés déjà présentes s'affichent. Une personne autorisée seulement dans Nexus reste invisible tant que cette lecture n'est pas branchée. Cette absence n'est pas une révocation." as const;
 
 export const HORORA_DIRECTORY_ACCESS_STATUSES = [
   "ACTIVE",
@@ -229,17 +229,17 @@ export function hororaPermissionSectionStatusLabel(
 ): string {
   if (section.controlClass === "v1_role_derived") {
     return section.checked
-      ? "effectif par le rôle employé local · cette case n'enregistre rien"
-      : "non accordé · suit le rôle employé local · cette case n'enregistre rien";
+      ? "Le rôle Employé conserve le pointage personnel lorsque la fiche est liée. Cette case n'enregistre rien."
+      : "Ce rôle n'accorde pas le pointage personnel. L'autorisation séparée se gère plus bas, sans changer le rôle.";
   }
   if (section.controlClass === "voluntarily_disabled") {
     return section.checked
-      ? "effectif par un rôle local déjà validé · cet écran n'enregistre pas cette permission"
-      : "non accordé · cet écran n'enregistre pas cette permission";
+      ? "Accès déjà accordé par un rôle validé. Cet écran ne l'enregistre pas."
+      : "Accès non accordé. Cet écran ne l'enregistre pas.";
   }
   return section.checked
-    ? "visible par le rôle local déjà validé · hors périmètre V1 · aucune écriture par cet écran"
-    : "hors périmètre V1 · aucune écriture prévue";
+    ? "Visible selon le rôle local. Cet écran ne l'enregistre pas."
+    : "Non géré ici. Aucun droit n'est modifié.";
 }
 
 export function refuseHororaPermissionSectionWrite(sectionId: string): {
@@ -270,7 +270,7 @@ export function refuseHororaPermissionSectionWrite(sectionId: string): {
       status: 409,
       code: "section_write_not_planned",
       error:
-        "Le pointage V1 suit l'appartenance employé locale. Cette case n'enregistre aucune permission.",
+        "Cette case n'enregistre pas le pointage. Le rôle Employé le conserve déjà. L'autorisation séparée ne change pas le rôle.",
     };
   }
   if (controlClass === "voluntarily_disabled") {

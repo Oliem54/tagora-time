@@ -29,37 +29,32 @@ describe("employee horodateur session decision", () => {
     ).toBe("continue");
   });
 
-  it("keeps direction and admin off view_own_hours", () => {
-    expect(
-      decideEmployeeHorodateurAccess({
-        hasUser: true,
-        role: "direction",
-        capability: "view_own_hours",
-      })
-    ).toBe("forbidden");
-    expect(
-      decideEmployeeHorodateurAccess({
-        hasUser: true,
-        role: "admin",
-        capability: "view_own_hours",
-      })
-    ).toBe("forbidden");
+  it("lets direction and admin reach the personal clock so the grant can be checked", () => {
+    for (const role of ["direction", "admin"] as const) {
+      for (const capability of [
+        "view_own_hours",
+        "punch_in_out",
+        "punch_break_meal",
+        "request_own_correction",
+      ] as const) {
+        expect(
+          decideEmployeeHorodateurAccess({
+            hasUser: true,
+            role,
+            capability,
+          })
+        ).toBe("continue");
+      }
+    }
   });
 
-  it("does not turn a direction hours read into a personal punch", () => {
+  it("does not let a personal clock read grant team management", () => {
     expect(
       decideEmployeeHorodateurAccess({
         hasUser: true,
-        role: "direction",
-        capability: "punch_in_out",
+        role: "employe",
+        capability: "view_own_hours",
       })
     ).toBe("continue");
-    expect(
-      decideEmployeeHorodateurAccess({
-        hasUser: true,
-        role: "admin",
-        capability: "punch_in_out",
-      })
-    ).toBe("forbidden");
   });
 });

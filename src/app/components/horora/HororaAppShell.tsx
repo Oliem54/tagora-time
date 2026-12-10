@@ -23,9 +23,9 @@ import { cn } from "@/app/components/ui/cn";
 
 const PAGE_CRUMB: Partial<Record<HororaNavId, string>> = {
   dashboard: "Aujourd'hui",
-  punch: "Pointage",
+  punch: "Mon horodateur",
   profil: "Profil",
-  live: "Horodateur live",
+  live: "Gestion des pointages",
   registre: "Registre",
   quarts: "Quarts passés",
   paie: "Rapport comptable",

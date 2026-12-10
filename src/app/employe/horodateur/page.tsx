@@ -559,13 +559,19 @@ function isCataloguedEmployeePunch(eventType: string) {
   );
 }
 
-function HorodateurEmployeChrome({ children }: { children: ReactNode }) {
+function HorodateurEmployeChrome({
+  children,
+  workspace = "employe",
+}: {
+  children: ReactNode;
+  workspace?: "employe" | "direction" | "admin";
+}) {
   return (
     <HororaAppShell
-      workspace="employe"
+      workspace={workspace}
       active="punch"
       title="TAGORA HORORA"
-      subtitle="Horodateur employé"
+      subtitle="Mes heures et mes pointages personnels."
       logoSrc="/brand/horora/horora.png"
       logoAlt=""
     >
@@ -576,17 +582,19 @@ function HorodateurEmployeChrome({ children }: { children: ReactNode }) {
 
 function HorodateurLoadingScreen({
   description,
+  workspace = "employe",
   showRetry,
   onRetry,
   retryLabel = "Réessayer",
 }: {
   description: string;
+  workspace?: "employe" | "direction" | "admin";
   showRetry?: boolean;
   onRetry?: () => void;
   retryLabel?: string;
 }) {
   return (
-    <HorodateurEmployeChrome>
+    <HorodateurEmployeChrome workspace={workspace}>
       <AccessNotice description={description} />
       {showRetry && onRetry ? (
         <div style={{ marginTop: 16 }}>
@@ -873,8 +881,9 @@ function normalizePendingPunchOut(raw: unknown): EmployeeSnapshot["pendingPunchO
 
 export default function EmployeHorodateurPage() {
   const router = useRouter();
-  const { user, loading: accessLoading, hasPermission } = useCurrentAccess();
-  const canUseTerrain = hasPermission("terrain");
+  const { user, role, loading: accessLoading } = useCurrentAccess();
+  const personalWorkspace =
+    role === "admin" ? "admin" : role === "direction" ? "direction" : "employe";
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -909,7 +918,7 @@ export default function EmployeHorodateurPage() {
   const lastRereadEventIdRef = useRef<string | null>(null);
 
   const gpsReport = useEmployeeGpsReporting({
-    enabled: Boolean(user && canUseTerrain && !accessLoading),
+    enabled: Boolean(user && !accessLoading),
     companyContext: snapshot?.employee.primaryCompany ?? null,
     pageSource: "employe_horodateur",
     continuousTracking: false,
@@ -1103,16 +1112,11 @@ export default function EmployeHorodateurPage() {
       return;
     }
 
-    if (!canUseTerrain) {
-      setLoading(false);
-      return;
-    }
-
     void loadData();
-  }, [accessLoading, canUseTerrain, loadData, router, user]);
+  }, [accessLoading, loadData, router, user]);
 
   useEffect(() => {
-    if (!user || !canUseTerrain) {
+    if (!user) {
       return;
     }
 
@@ -1142,7 +1146,7 @@ export default function EmployeHorodateurPage() {
       window.removeEventListener("focus", handleWindowFocus);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [canUseTerrain, refreshDataIfStale, user]);
+  }, [refreshDataIfStale, user]);
 
   const latenessContext = snapshot?.latenessContext ?? null;
 
@@ -1719,12 +1723,13 @@ export default function EmployeHorodateurPage() {
   }
 
   if (accessLoading && !accessStalled) {
-    return <HorodateurLoadingScreen description="Chargement en cours." />;
+    return <HorodateurLoadingScreen description="Chargement en cours." workspace={personalWorkspace} />;
   }
 
   if (accessStalled) {
     return (
       <HorodateurLoadingScreen
+        workspace={personalWorkspace}
         description={SESSION_LOAD_FAILED_MESSAGE}
         showRetry
         retryLabel="Recharger la page"
@@ -1734,12 +1739,13 @@ export default function EmployeHorodateurPage() {
   }
 
   if (loading && !loadBlockingError && !loadingStalled) {
-    return <HorodateurLoadingScreen description="Chargement en cours." />;
+    return <HorodateurLoadingScreen description="Chargement en cours." workspace={personalWorkspace} />;
   }
 
   if (loadBlockingError || (loading && loadingStalled)) {
     return (
       <HorodateurLoadingScreen
+        workspace={personalWorkspace}
         description={
           loadBlockingError ??
           "Le chargement de l'horodateur prend trop de temps. Réessayez."
@@ -1754,16 +1760,8 @@ export default function EmployeHorodateurPage() {
     );
   }
 
-  if (!canUseTerrain) {
-    return (
-      <HorodateurEmployeChrome>
-        <AccessNotice description="La permission terrain est requise pour utiliser l horodateur." />
-      </HorodateurEmployeChrome>
-    );
-  }
-
   return (
-    <HorodateurEmployeChrome>
+    <HorodateurEmployeChrome workspace={personalWorkspace}>
 
       {message ? <AccessNotice title="Information" description={message} /> : null}
 
@@ -1800,7 +1798,7 @@ export default function EmployeHorodateurPage() {
         </section>
       ) : null}
 
-      {canUseTerrain ? (
+      {snapshot ? (
         <AccessNotice
           title="Localisation"
           description={

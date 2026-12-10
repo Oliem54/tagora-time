@@ -138,10 +138,9 @@ export default function EmployeDashboardPage() {
   const router = useRouter();
   const { user, loading: accessLoading, hasPermission } = useCurrentAccess();
   const userId = user?.id ?? null;
-  const canUseTerrain = hasPermission("terrain");
   const canUseDossiers = hasPermission("dossiers");
   const canUseLivraisons = hasPermission("livraisons");
-  const punch = useEmployeePunchSnapshot(Boolean(userId) && canUseTerrain);
+  const punch = useEmployeePunchSnapshot(Boolean(userId));
 
   const [dossiers, setDossiers] = useState<DossierCard[]>([]);
   const [loading, setLoading] = useState(true);
@@ -336,8 +335,8 @@ export default function EmployeDashboardPage() {
         ) : null}
 
         <SectionCard
-          title="Horodateur"
-          subtitle="Action principale : pointer, suivre le quart et consulter la progression."
+          title="Mon horodateur"
+          subtitle="Mes heures et mes pointages personnels."
         >
           <HorodateurEmployeeCard
             punch={punch}
@@ -349,14 +348,14 @@ export default function EmployeDashboardPage() {
           <div className="employe-dashboard-module-grid">
             <ModuleTile
               eyebrow={null}
-              title="Horodateur"
+              title="Mon horodateur"
               description="Arrivée, pause, dîner et sortie selon votre état."
               icon={<Clock3 size={24} strokeWidth={2.1} />}
               tone="orange"
               className="employe-dashboard-module-card--primary"
               action={
                 <ModuleAction
-                  label="Ouvrir le pointage"
+                  label="Ouvrir mon horodateur"
                   primary
                   onClick={() => router.push("/employe/horodateur")}
                 />

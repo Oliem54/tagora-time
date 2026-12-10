@@ -14,7 +14,10 @@ import {
 } from "@/app/lib/auth/horora-supervisor-grant.shared";
 import { readEmployeSupervisorTimeAccess } from "@/app/lib/auth/horora-supervisor-grant.server";
 import { lookupHororaPersonalPunchGrants } from "@/app/lib/auth/horora-personal-punch-grant.server";
-import { evaluateHororaPersonalPunchGrant } from "@/app/lib/auth/horora-personal-punch-grant.shared";
+import {
+  evaluateHororaPersonalPunchGrant,
+  hororaPersonalPunchRefusalMessage,
+} from "@/app/lib/auth/horora-personal-punch-grant.shared";
 import { evaluateHororaApprovalQueueAccess } from "@/app/lib/auth/horora-approval-queue-access.shared";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import {
@@ -343,9 +346,12 @@ export async function requireEmployeeHorodateurAccess(
     };
   }
 
-  const directionPersonalPunchCandidate =
-    role === "direction" &&
-    (capability === "punch_in_out" || capability === "punch_break_meal");
+  const personalGrantCandidate =
+    (role === "direction" || role === "admin") &&
+    (capability === "punch_in_out" ||
+      capability === "punch_break_meal" ||
+      capability === "view_own_hours" ||
+      capability === "request_own_correction");
 
   if (role === "employe" && !hasUserPermission(user, "terrain", role)) {
     return {
@@ -385,7 +391,7 @@ export async function requireEmployeeHorodateurAccess(
       };
     }
 
-    if (directionPersonalPunchCandidate) {
+    if (personalGrantCandidate) {
       const lookup = await lookupHororaPersonalPunchGrants(user.id);
       const decision = evaluateHororaPersonalPunchGrant({
         portalRole: role,
@@ -407,8 +413,8 @@ export async function requireEmployeeHorodateurAccess(
         return {
           ok: false as const,
           response: buildHorodateurValidationErrorResponse({
-            error: "Acces refuse.",
-            code: "forbidden",
+            error: hororaPersonalPunchRefusalMessage(decision.reason),
+            code: decision.reason,
             status: 403,
           }),
         };

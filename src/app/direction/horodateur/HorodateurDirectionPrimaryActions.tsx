@@ -79,7 +79,7 @@ export default function HorodateurDirectionPrimaryActions({
               </span>
             ) : null}
           </div>
-          <strong className="horodateur-direction-action-title">Horodateur live</strong>
+          <strong className="horodateur-direction-action-title">Gestion des pointages</strong>
           <p className="horodateur-direction-action-copy">
             Supervision en temps réel, présences et exceptions du jour.
           </p>

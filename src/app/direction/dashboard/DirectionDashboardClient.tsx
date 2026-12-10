@@ -447,6 +447,15 @@ export default function DirectionDashboardClient() {
       }
     >
       <div className="ui-stack-lg tagora-dashboard-page tagora-dashboard-page--direction">
+        <section className="tagora-panel" style={{ padding: 16 }}>
+          <h2 className="section-title" style={{ marginTop: 0 }}>
+            Mon horodateur
+          </h2>
+          <p className="tagora-note" style={{ marginTop: 0, lineHeight: 1.5 }}>
+            Mes heures et mes pointages personnels. La gestion des présences des employés reste dans Gestion des pointages.
+          </p>
+          <a href="/employe/horodateur">Ouvrir mon horodateur</a>
+        </section>
 
         {isDirectionCoreRole ? (
           <motion.section

@@ -164,7 +164,7 @@ export default function DirectionTempsTitanOperationalPage() {
                 Registre des heures
               </Link>
               <Link href="/direction/horodateur" className="tagora-dark-outline-action">
-                Horodateur live
+                Gestion des pointages
               </Link>
             </div>
           </div>

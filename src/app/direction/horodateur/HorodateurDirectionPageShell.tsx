@@ -9,7 +9,7 @@ const PAGE_META: Record<
   HorodateurDirectionModuleNavActive,
   { title: string; crumb: string }
 > = {
-  live: { title: "Horodateur live", crumb: "Horodateur live" },
+  live: { title: "Gestion des pointages", crumb: "Gestion des pointages" },
   registre: { title: "Registre", crumb: "Registre" },
   quarts: { title: "Quarts passés", crumb: "Quarts passés" },
   paie: { title: "Rapport comptable", crumb: "Rapport comptable" },

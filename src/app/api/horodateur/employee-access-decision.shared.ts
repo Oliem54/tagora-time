@@ -8,10 +8,20 @@ export type EmployeeHorodateurAccessDecision =
   | "forbidden"
   | "continue";
 
+function isPersonalClockCapability(capability: HororaEmployeeTimeCapability) {
+  return (
+    capability === "punch_in_out" ||
+    capability === "punch_break_meal" ||
+    capability === "view_own_hours" ||
+    capability === "request_own_correction"
+  );
+}
+
 /**
  * A missing session is not a business refusal.
- * Direction and admin keep view_own_hours denied.
- * An explicit direction personal-punch grant is evaluated later.
+ * Employe keeps the existing role baseline.
+ * Direction and admin may reach the personal clock only so the explicit
+ * personal-punch grant can be evaluated. The role itself grants nothing.
  */
 export function decideEmployeeHorodateurAccess(input: {
   hasUser: boolean;
@@ -21,21 +31,24 @@ export function decideEmployeeHorodateurAccess(input: {
   if (!input.hasUser) return "unauthenticated";
 
   const role = input.role;
-  const employeClockAllowed =
-    role === "employe" &&
-    hororaPortalRoleAllows(role, input.capability) &&
-    (input.capability !== "punch_in_out" ||
-      hororaPortalRoleAllows(role, "punch_break_meal"));
-  const directionPersonalPunchCandidate =
-    role === "direction" &&
-    (input.capability === "punch_in_out" || input.capability === "punch_break_meal");
+  if (role === "employe") {
+    const employeClockAllowed =
+      hororaPortalRoleAllows(role, input.capability) &&
+      (input.capability !== "punch_in_out" ||
+        hororaPortalRoleAllows(role, "punch_break_meal"));
+    return employeClockAllowed ? "continue" : "forbidden";
+  }
 
   if (
-    (role !== "employe" && !directionPersonalPunchCandidate) ||
-    (role === "employe" && !employeClockAllowed)
+    (role === "direction" || role === "admin") &&
+    isPersonalClockCapability(input.capability)
   ) {
+    return "continue";
+  }
+
+  if (role !== "employe") {
     return "forbidden";
   }
 
-  return "continue";
+  return "forbidden";
 }

@@ -19,7 +19,7 @@ describe("HORORA M3 Horodateur Employé — visual pilot", () => {
     const layout = readSrc(LAYOUT);
     const qr = readSrc(QR);
     expect(page).toContain('title="TAGORA HORORA"');
-    expect(page).toContain('subtitle="Horodateur employé"');
+    expect(page).toContain('subtitle="Mes heures et mes pointages personnels."');
     expect(page).toContain('logoSrc="/brand/horora/horora.png"');
     expect(page).toContain('logoAlt=""');
     expect(layout).toContain("TAGORA HORORA");

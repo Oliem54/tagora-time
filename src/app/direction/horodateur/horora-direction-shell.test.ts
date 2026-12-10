@@ -24,7 +24,9 @@ describe("HORORA Premium 2027 direction shell structure", () => {
 
   it("keeps module destinations in a vertical sidebar", () => {
     const nav = read("src/app/components/horora/horora-nav.ts");
-    expect(nav).toContain("Horodateur live");
+    expect(nav).toContain("Mon horodateur");
+    expect(nav).toContain("Gestion des pointages");
+    expect(nav).not.toContain("Horodateur live");
     expect(nav).toContain("Registre");
     expect(nav).toContain("Quarts passés");
     expect(nav).toContain("Rapport comptable");

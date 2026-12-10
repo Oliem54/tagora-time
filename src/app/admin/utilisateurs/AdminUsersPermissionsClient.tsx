@@ -100,14 +100,14 @@ export default function AdminUsersPermissionsClient() {
       workspace="admin"
       active="utilisateurs"
       title="Utilisateurs et permissions"
-      subtitle="Lecture seule. Le pointage suit le rôle employé local. Aucune case n'enregistre une permission."
+      subtitle="Les connexions restent dans Nexus. Le pointage personnel est indépendant du rôle et se décide à part."
     >
       <div className="ui-stack-md">
         <p className="tagora-note" style={{ margin: 0, lineHeight: 1.55 }}>
-          Le pointage V1 est effectif seulement par l&apos;appartenance employé locale. Finance,
-          paie, rémunération et administration restent visibles sans être enregistrées ici.
-          Documents, dossiers, livraisons, ressources et commissions sont hors périmètre V1.
-          Un rôle Nexus ne coche aucune case sensible.
+          Les cases ci-dessous n&apos;enregistrent aucune permission. L&apos;autorisation de
+          pointage personnel, plus bas, réutilise le registre prévu pour la direction et
+          l&apos;administration. Elle ne change pas le rôle. Un refus déjà enregistré le reste
+          tant qu&apos;il n&apos;est pas remplacé explicitement.
         </p>
 
         {blocker ? (
@@ -128,7 +128,7 @@ export default function AdminUsersPermissionsClient() {
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
           <p className="tagora-note" style={{ margin: 0 }}>
             {scope
-              ? `Organisation ${scope.organizationId} · tenant ${scope.tenantId} · ${scope.moduleKey}`
+              ? "Lecture limitée à votre organisation. Les identifiants techniques restent hors de cet écran."
               : "Organisation non résolue. Aucune lecture hors filtre."}
           </p>
           <button
@@ -173,9 +173,7 @@ export default function AdminUsersPermissionsClient() {
                   >
                     <strong>{row.displayName}</strong>
                     <div className="tagora-note" style={{ margin: 0 }}>
-                      {row.nexusUserId ?? "identité Nexus absente"}
-                      {" · "}
-                      {row.nexusRoleKey ?? row.membershipRole ?? "rôle absent"}
+                      {row.membershipRole ?? row.nexusRoleKey ?? "Rôle non indiqué"}
                       {" · "}
                       {directoryStatusLabel(row.directoryStatus, serviceStatus, row.identityProjection)}
                     </div>
@@ -204,7 +202,10 @@ export default function AdminUsersPermissionsClient() {
             </div>
 
             {selected ? (
-              <PermissionPreview row={selected} scope={scope} serviceStatus={serviceStatus} />
+              <>
+                <PermissionPreview row={selected} serviceStatus={serviceStatus} />
+                <PersonalPunchAuthorization membershipId={selected.membershipId} portalRole={selected.portalRole} />
+              </>
             ) : null}
           </div>
         )}
@@ -229,17 +230,115 @@ function directoryStatusLabel(
   if (status === "SUSPENDED") return "suspendu dans Nexus";
   if (status === "REVOKED") return "révoqué dans Nexus";
   if (serviceStatus === "service_unavailable") return "service Nexus indisponible";
-  if (serviceStatus === "ready") return "absent de l'annuaire Nexus";
-  return "annuaire Nexus non branché";
+  if (serviceStatus === "ready") return "absent de l'annuaire central";
+  return "annuaire central momentanément indisponible";
+}
+
+function PersonalPunchAuthorization({
+  membershipId,
+  portalRole,
+}: {
+  membershipId: string | null;
+  portalRole: HororaDirectoryUserRow["portalRole"];
+}) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [grantStatus, setGrantStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!membershipId) {
+      setMessage("Aucune appartenance locale. Le pointage personnel reste bloqué.");
+      setGrantStatus(null);
+      return;
+    }
+    const ac = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/admin/utilisateurs/pointage-personnel?membershipId=${encodeURIComponent(membershipId)}`,
+          hororaNexusSessionRequestInit({ signal: ac.signal })
+        );
+        if (redirectToNexusLoginIfUnauthenticated(res.status)) return;
+        const json = (await res.json().catch(() => ({}))) as {
+          message?: string;
+          grantStatus?: string | null;
+        };
+        setMessage(typeof json.message === "string" ? json.message : "Lecture impossible.");
+        setGrantStatus(typeof json.grantStatus === "string" ? json.grantStatus : null);
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === "AbortError") return;
+        setMessage("Lecture impossible.");
+      }
+    })();
+    return () => ac.abort();
+  }, [membershipId]);
+
+  async function submit(action: "grant" | "revoke") {
+    if (!membershipId || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(
+        "/api/admin/utilisateurs/pointage-personnel",
+        hororaNexusSessionRequestInit({
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ membershipId, action }),
+        })
+      );
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) return;
+      const json = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        grantStatus?: string | null;
+      };
+      setMessage(typeof json.message === "string" ? json.message : "Enregistrement impossible.");
+      if (typeof json.grantStatus === "string") setGrantStatus(json.grantStatus);
+    } catch {
+      setMessage("Enregistrement impossible. Aucune confirmation n'est affichée.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const separateGrant = portalRole === "direction" || portalRole === "admin";
+
+  return (
+    <section className="tagora-panel" style={{ padding: 16, borderRadius: 14 }}>
+      <h2 className="section-title" style={{ marginTop: 0 }}>
+        Autoriser le pointage personnel
+      </h2>
+      <p className="tagora-note" style={{ marginTop: 0, lineHeight: 1.5 }}>
+        {portalRole === "employe"
+          ? "Ce compte est Employé. Son pointage personnel suit la fiche liée et ne passe pas par une autorisation séparée."
+          : "Direction, administration et propriétaire ne reçoivent pas le pointage automatiquement. L'autorisation ci-dessous ne donne aucun droit de gestion."}
+      </p>
+      {message ? (
+        <p className="tagora-note" style={{ marginTop: 0 }} role="status">
+          {message}
+        </p>
+      ) : null}
+      {separateGrant && grantStatus !== "table_absent" ? (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" disabled={busy || !membershipId} onClick={() => void submit("grant")}>
+            {busy ? "Enregistrement…" : "Autoriser"}
+          </button>
+          <button type="button" disabled={busy || !membershipId} onClick={() => void submit("revoke")}>
+            Révoquer
+          </button>
+        </div>
+      ) : separateGrant ? (
+        <p className="tagora-note" style={{ marginBottom: 0 }}>
+          Les boutons restent cachés tant que le registre n&apos;est pas installé. Aucun enregistrement n&apos;est simulé.
+        </p>
+      ) : null}
+    </section>
+  );
 }
 
 function PermissionPreview({
   row,
-  scope,
   serviceStatus,
 }: {
   row: HororaDirectoryUserRow;
-  scope: HororaDirectoryScope | null;
   serviceStatus: string | null;
 }) {
   return (
@@ -248,9 +347,7 @@ function PermissionPreview({
         {row.displayName}
       </h2>
       <p className="tagora-note" style={{ marginTop: 0 }}>
-        {row.nexusUserId ?? "identité Nexus absente"} · organisation{" "}
-        {scope?.organizationId ?? "non résolue"} · tenant {scope?.tenantId ?? "non résolu"} ·
-        rôle {row.nexusRoleKey ?? row.membershipRole ?? "absent"} ·{" "}
+        Rôle {row.membershipRole ?? row.nexusRoleKey ?? "non indiqué"} ·{" "}
         {directoryStatusLabel(row.directoryStatus, serviceStatus, row.identityProjection)}.
         {row.identityProjection === "local_link"
           ? " Cette liaison n'accorde ni accès Nexus ni permission métier."
