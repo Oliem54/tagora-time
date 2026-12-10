@@ -5,6 +5,8 @@ import AccessNotice from "@/app/components/AccessNotice";
 import DirectionFinanceRestrictedScreen from "@/app/components/direction/DirectionFinanceRestrictedScreen";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
+import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
 
 type OperationalPayrollRow = {
   employe_id: string | number | null;
@@ -15,12 +17,11 @@ type OperationalPayrollRow = {
 };
 
 function firstDayOfMonthIso() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+  return firstCivilDayOfMonthIso(new Date());
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return civilDateIso(new Date());
 }
 
 function toNumber(value: unknown) {
@@ -121,7 +122,7 @@ export default function DirectionPaieOperationalPage() {
       operationalTitle="Heures consolidees (sans montants ni ventilation financiere)"
     >
       {errorMessage ? (
-        <AccessNotice title="Chargement limite" description={errorMessage} />
+        <AccessNotice title="Données indisponibles" description={financeDataUnavailable(errorMessage)} />
       ) : (
         <>
           <div className="tagora-panel" style={{ marginBottom: 18, padding: 16 }}>

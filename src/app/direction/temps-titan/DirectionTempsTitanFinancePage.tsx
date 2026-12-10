@@ -7,6 +7,8 @@ import HeaderTagora from "@/app/components/HeaderTagora";
 import AccessNotice from "@/app/components/AccessNotice";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
+import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
 import {
   ACCOUNT_REQUEST_COMPANIES,
   getCompanyLabel,
@@ -111,12 +113,11 @@ type FormState = {
 };
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return civilDateIso(new Date());
 }
 
 function firstDayOfMonthIso() {
-  const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
+  return firstCivilDayOfMonthIso(new Date());
 }
 
 function initialForm(): FormState {
@@ -545,16 +546,16 @@ export default function TempsTitanPage() {
       />
       <HeaderTagora title="Journal des heures et couts" subtitle="Suivi des heures, couts et refacturation intercompagnies Oliem / Titan" />
 
-      {errorMessage ? <AccessNotice title="Chargement limite" description={errorMessage} /> : null}
+      {errorMessage ? <AccessNotice title="Données indisponibles" description={financeDataUnavailable(errorMessage)} /> : null}
       {successMessage ? <div style={{ marginTop: errorMessage ? 18 : 0 }}><AccessNotice title="Operation validee" description={successMessage} /></div> : null}
       {linkedDataNotice ? <div style={{ marginTop: errorMessage || successMessage ? 18 : 0 }}><AccessNotice title="Acces partiel" description={linkedDataNotice} /></div> : null}
 
       <div className="tagora-panel" style={{ marginTop: 24 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
-          <StatCard label="Total heures periode" value={formatHours(totals.totalHeuresTitan)} />
-          <StatCard label="Total salaire" value={formatMoney(totals.totalSalaire)} />
-          <StatCard label="Total benefice" value={formatMoney(totals.totalBenefice)} />
-          <StatCard label="Total a refacturer" value={formatMoney(totals.totalTitan)} />
+          <StatCard label="Total heures periode" value={errorMessage ? "—" : formatHours(totals.totalHeuresTitan)} />
+          <StatCard label="Total salaire" value={errorMessage ? "—" : formatMoney(totals.totalSalaire)} />
+          <StatCard label="Total benefice" value={errorMessage ? "—" : formatMoney(totals.totalBenefice)} />
+          <StatCard label="Total a refacturer" value={errorMessage ? "—" : formatMoney(totals.totalTitan)} />
         </div>
       </div>
 
@@ -629,7 +630,7 @@ export default function TempsTitanPage() {
               </thead>
               <tbody>
                 {filteredRows.length === 0 ? (
-                  <tr><td style={tdStyle} colSpan={13}>Aucune donnee sur la periode.</td></tr>
+                  <tr><td style={tdStyle} colSpan={13}>{errorMessage ? financeDataUnavailable(errorMessage) : "Aucune donnée sur la période."}</td></tr>
                 ) : (
                   filteredRows.map((row) => (
                     <tr key={row.sourceId}>

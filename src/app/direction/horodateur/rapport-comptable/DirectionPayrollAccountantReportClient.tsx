@@ -13,6 +13,7 @@ import {
 import AccessNotice from "@/app/components/AccessNotice";
 import HorodateurDirectionPageShell from "@/app/direction/horodateur/HorodateurDirectionPageShell";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
 import {
   collectPayrollAccountantHumanNotes,
   formatPayrollDateFrCa,
@@ -520,7 +521,7 @@ export default function DirectionPayrollAccountantReportClient() {
         ) : null}
         {errorMessage ? (
           <p className="horora-callout horora-callout-danger" role="alert">
-            {errorMessage}
+            {financeDataUnavailable(errorMessage)}
           </p>
         ) : null}
         {message ? (

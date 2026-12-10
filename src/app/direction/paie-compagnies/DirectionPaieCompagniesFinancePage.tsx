@@ -7,6 +7,8 @@ import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import DirectionFinancePhase2Notice from "@/app/components/admin/DirectionFinancePhase2Notice";
 import { hasFinanceModuleAccess } from "@/app/lib/auth/admin-finance";
+import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
+import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
 import {
   ACCOUNT_REQUEST_COMPANIES,
   getCompanyLabel,
@@ -49,12 +51,11 @@ type CompanyAggregate = {
 };
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return civilDateIso(new Date());
 }
 
 function firstDayOfMonthIso() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+  return firstCivilDayOfMonthIso(new Date());
 }
 
 function toNumber(value: unknown) {
@@ -389,7 +390,7 @@ export default function DirectionPayrollByCompanyPage() {
 
       {errorMessage ? (
         <div style={{ marginTop: 24 }}>
-          <AccessNotice title="Erreur" description={errorMessage} />
+          <AccessNotice title="Données indisponibles" description={financeDataUnavailable(errorMessage)} />
         </div>
       ) : null}
 
@@ -461,6 +462,8 @@ export default function DirectionPayrollByCompanyPage() {
         </div>
       </div>
 
+      {!errorMessage ? (
+      <>
       <div
         style={{
           display: "grid",
@@ -590,6 +593,8 @@ export default function DirectionPayrollByCompanyPage() {
           </div>
         </section>
       </div>
+      </>
+      ) : null}
     </div>
   );
 }

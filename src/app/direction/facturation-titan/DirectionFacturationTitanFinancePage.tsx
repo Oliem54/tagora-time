@@ -7,6 +7,8 @@ import HeaderTagora from "@/app/components/HeaderTagora";
 import AccessNotice from "@/app/components/AccessNotice";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
+import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
 
 type PaymentStatus = "paye" | "non_paye" | "";
 
@@ -40,12 +42,11 @@ function normalizePaymentStatus(value: unknown): PaymentStatus {
 }
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return civilDateIso(new Date());
 }
 
 function firstDayOfMonthIso() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+  return firstCivilDayOfMonthIso(new Date());
 }
 
 function formatMoney(value: number) {
@@ -176,7 +177,7 @@ export default function FacturationTitanPage() {
 
       {error ? (
         <div style={{ marginTop: 24 }}>
-          <AccessNotice title="Chargement limite" description={error} />
+          <AccessNotice title="Données indisponibles" description={financeDataUnavailable(error)} />
         </div>
       ) : null}
 
@@ -194,12 +195,12 @@ export default function FacturationTitanPage() {
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16, marginTop: 18 }}>
-          <StatCard label="Total payable" value={formatHours(totals.totalHeuresTitan)} />
-          <StatCard label="Total salaire" value={formatMoney(totals.totalSalaire)} />
-          <StatCard label="Total benefice" value={formatMoney(totals.totalBenefice)} />
-          <StatCard label="Total a refacturer" value={formatMoney(totals.totalTitan)} />
-          <StatCard label="Total paye" value={formatMoney(totals.totalPaye)} />
-          <StatCard label="Total non paye" value={formatMoney(totals.totalNonPaye)} />
+          <StatCard label="Total payable" value={error ? "—" : formatHours(totals.totalHeuresTitan)} />
+          <StatCard label="Total salaire" value={error ? "—" : formatMoney(totals.totalSalaire)} />
+          <StatCard label="Total benefice" value={error ? "—" : formatMoney(totals.totalBenefice)} />
+          <StatCard label="Total a refacturer" value={error ? "—" : formatMoney(totals.totalTitan)} />
+          <StatCard label="Total paye" value={error ? "—" : formatMoney(totals.totalPaye)} />
+          <StatCard label="Total non paye" value={error ? "—" : formatMoney(totals.totalNonPaye)} />
         </div>
       </div>
 
@@ -226,7 +227,7 @@ export default function FacturationTitanPage() {
             </thead>
             <tbody>
               {filteredRows.length === 0 ? (
-                <tr><td style={tdStyle} colSpan={13}>Aucune donnee sur la periode.</td></tr>
+                <tr><td style={tdStyle} colSpan={13}>{error ? financeDataUnavailable(error) : "Aucune donnée sur la période."}</td></tr>
               ) : (
                 filteredRows.map((row) => (
                   <tr key={row.id}>

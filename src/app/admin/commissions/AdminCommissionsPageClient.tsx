@@ -36,6 +36,8 @@ type ChauffeurOption = {
   label: string;
 };
 
+type TierDraft = { threshold: string; bonus: string };
+
 type CreateFormState = {
   title: string;
   description: string;
@@ -50,6 +52,7 @@ type CreateFormState = {
   rule_name: string;
   fixed_amount: string;
   percentage_rate: string;
+  tiers: TierDraft[];
 };
 
 function emptyForm(): CreateFormState {
@@ -67,6 +70,7 @@ function emptyForm(): CreateFormState {
     rule_name: "Commission principale",
     fixed_amount: "",
     percentage_rate: "5",
+    tiers: [{ threshold: "0", bonus: "" }],
   };
 }
 
@@ -192,30 +196,6 @@ export default function AdminCommissionsPageClient() {
     void loadData();
   }, [accessLoading, loadData, user]);
 
-  const kpiCards = useMemo(
-    () => [
-      { label: "Objectifs actifs", value: String(summary?.activeObjectives ?? 0), valueIsCurrency: false },
-      { label: "Objectifs atteints", value: String(summary?.achievedObjectives ?? 0), valueIsCurrency: false },
-      { label: "Objectifs en retard", value: String(summary?.behindObjectives ?? 0), valueIsCurrency: false },
-      {
-        label: "Commissions estimees",
-        value: formatCad(summary?.estimatedCommissions ?? 0),
-        valueIsCurrency: true,
-      },
-      {
-        label: "A valider",
-        value: formatCad(summary?.pendingValidationCommissions ?? 0),
-        valueIsCurrency: true,
-      },
-      {
-        label: "Commissions payees",
-        value: formatCad(summary?.paidCommissions ?? 0),
-        valueIsCurrency: true,
-      },
-    ],
-    [summary]
-  );
-
   const periods = useMemo(
     () =>
       Array.from(
@@ -259,8 +239,50 @@ export default function AdminCommissionsPageClient() {
       }),
     [entries, query, entryStatus, teamFilter, periodFilter]
   );
+  const kpiCards = useMemo(() => {
+    const statusOf = (objective: SalesObjectiveRow) => objective.computed_status ?? objective.status;
+    const sumStatus = (status: CommissionEntryRow["status"]) =>
+      filteredEntries
+        .filter((entry) => entry.status === status)
+        .reduce((total, entry) => total + entry.calculated_amount, 0);
+    return [
+      {
+        label: "Objectifs actifs",
+        value: String(filteredObjectives.filter((objective) => statusOf(objective) === "active").length),
+        valueIsCurrency: false,
+      },
+      {
+        label: "Objectifs atteints",
+        value: String(
+          filteredObjectives.filter((objective) => {
+            const status = statusOf(objective);
+            return status === "achieved" || status === "partially_achieved";
+          }).length
+        ),
+        valueIsCurrency: false,
+      },
+      {
+        label: "Objectifs en retard",
+        value: String(filteredObjectives.filter((objective) => statusOf(objective) === "behind").length),
+        valueIsCurrency: false,
+      },
+      { label: "Commissions estimées", value: formatCad(sumStatus("estimated")), valueIsCurrency: true },
+      { label: "À valider", value: formatCad(sumStatus("pending_validation")), valueIsCurrency: true },
+      { label: "Commissions payées", value: formatCad(sumStatus("paid")), valueIsCurrency: true },
+    ];
+  }, [filteredEntries, filteredObjectives]);
 
   async function createObjective(publish: boolean) {
+    if (createForm.rule_type === "tier_bonus") {
+      const invalid = createForm.tiers.some(
+        (tier) => tier.threshold.trim() === "" || tier.bonus.trim() === "" || !Number.isFinite(Number(tier.threshold)) || !Number.isFinite(Number(tier.bonus))
+      );
+      if (invalid) {
+        setMessage("Chaque palier doit avoir un seuil et un bonus.");
+        setMessageType("error");
+        return;
+      }
+    }
     setSaving(true);
     setMessage("");
     setMessageType(null);
@@ -289,7 +311,10 @@ export default function AdminCommissionsPageClient() {
                   : null,
               tier_config:
                 createForm.rule_type === "tier_bonus"
-                  ? [{ threshold: 0, bonus_amount: Number(createForm.fixed_amount || 0) }]
+                  ? createForm.tiers.map((tier) => ({
+                      threshold: Number(tier.threshold),
+                      bonus_amount: Number(tier.bonus),
+                    }))
                   : [],
             },
           ],
@@ -530,7 +555,7 @@ export default function AdminCommissionsPageClient() {
         </AppCard>
       </Link>
 
-      {summary && !loadFailed ? (
+      {!loadFailed ? (
       <section className="admin-commissions-metric-grid">
         {kpiCards.map((card) => (
           <AdminCommissionsMetricCard
@@ -684,13 +709,9 @@ export default function AdminCommissionsPageClient() {
                 ))}
               </select>
             </label>
-            {createForm.rule_type === "fixed" || createForm.rule_type === "tier_bonus" ? (
+            {createForm.rule_type === "fixed" ? (
               <label className="tagora-field">
-                <span className="tagora-label">
-                  {createForm.rule_type === "fixed"
-                    ? "Montant fixe (CAD)"
-                    : "Bonus palier initial (CAD)"}
-                </span>
+                <span className="tagora-label">Montant fixe (CAD)</span>
                 <input
                   type="number"
                   min="0"
@@ -702,9 +723,65 @@ export default function AdminCommissionsPageClient() {
               </label>
             ) : null}
             {createForm.rule_type === "tier_bonus" ? (
-              <p className="ui-text-muted">
-                Ce formulaire enregistre un bonus initial au seuil 0. Il ne crée pas d'autres paliers.
-              </p>
+              <div className="tagora-field commissions-form-span-2">
+                <span className="tagora-label">Paliers</span>
+                <p className="ui-text-muted">
+                  Chaque palier atteint s'ajoute. Exemple : 10 $ dès 0 et 25 $ dès 100 $ donnent 35 $
+                  lorsque la base atteint 100 $. Le calcul du moteur n'est pas modifié.
+                </p>
+                {createForm.tiers.map((tier, index) => (
+                  <div key={`tier-${index}`} className="commissions-form-grid">
+                    <label className="tagora-field">
+                      <span className="tagora-label">Seuil</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        className="tagora-input"
+                        value={tier.threshold}
+                        onChange={(event) =>
+                          setCreateForm({
+                            ...createForm,
+                            tiers: createForm.tiers.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, threshold: event.target.value } : item
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="tagora-field">
+                      <span className="tagora-label">Bonus (CAD)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        className="tagora-input"
+                        value={tier.bonus}
+                        onChange={(event) =>
+                          setCreateForm({
+                            ...createForm,
+                            tiers: createForm.tiers.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, bonus: event.target.value } : item
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="tagora-dark-outline-action"
+                  onClick={() =>
+                    setCreateForm({
+                      ...createForm,
+                      tiers: [...createForm.tiers, { threshold: "", bonus: "" }],
+                    })
+                  }
+                >
+                  Ajouter un palier
+                </button>
+              </div>
             ) : null}
             {createForm.rule_type === "percentage" ? (
               <label className="tagora-field">
@@ -818,7 +895,12 @@ export default function AdminCommissionsPageClient() {
                           ? `${ACHIEVED_AMOUNT_LABEL} : ${achievedLabel(objective)}`
                           : `${ACHIEVED_UNITS_LABEL} : ${achievedLabel(objective)}`}
                       </span>
-                      <span>Progression: {objective.progress_percent ?? 0}%</span>
+                      <span>
+                        Progression {objective.progress_percent ?? 0} % : réalisé divisé par la cible.
+                      </span>
+                      {objective.updated_by_name ? (
+                        <span>Dernière modification enregistrée : {objective.updated_by_name}</span>
+                      ) : null}
                     </div>
                     <div className="commissions-list-actions">
                       <button
@@ -926,7 +1008,10 @@ export default function AdminCommissionsPageClient() {
                   </div>
                   <div className="commissions-list-meta">
                     <span>Base: {formatCad(entry.sales_basis_amount)}</span>
-                    <span>Montant calculé : {formatCad(entry.calculated_amount)}</span>
+                    <span>
+                      Montant calculé {formatCad(entry.calculated_amount)} à partir de la base{" "}
+                      {formatCad(entry.sales_basis_amount)}. Cet écran ne change pas la formule.
+                    </span>
                     {entry.validated_at ? (
                       <span>Validee: {new Date(entry.validated_at).toLocaleString("fr-CA")}</span>
                     ) : null}

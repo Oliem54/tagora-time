@@ -5,6 +5,8 @@ import HeaderTagora from "@/app/components/HeaderTagora";
 import AccessNotice from "@/app/components/AccessNotice";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
+import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
 import {
   ACCOUNT_REQUEST_COMPANIES,
   getCompanyLabel,
@@ -42,12 +44,11 @@ type EnrichedPayrollRow = PayrollSummaryRow & {
 };
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return civilDateIso(new Date());
 }
 
 function firstDayOfMonthIso() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+  return firstCivilDayOfMonthIso(new Date());
 }
 
 function toNumber(value: unknown) {
@@ -317,7 +318,7 @@ export default function DirectionPayrollPage() {
           title="Paie"
           subtitle="Repartition Oliem / Titan"
         />
-        <AccessNotice description="Verification des acces et chargement de la vue payroll_company_summary en cours." />
+        <AccessNotice description="Vérification des accès et chargement de la paie." />
       </div>
     );
   }
@@ -346,15 +347,19 @@ export default function DirectionPayrollPage() {
       />
       <HeaderTagora
         title="Paie"
-        subtitle="Repartition Oliem / Titan (payroll_company_summary)"
+        subtitle="Répartition Oliem / Titan"
       />
 
       {errorMessage ? (
         <div style={{ marginTop: 24 }}>
-          <AccessNotice title="Chargement limite" description={errorMessage} />
+          <AccessNotice title="Données indisponibles" description={financeDataUnavailable(errorMessage)} />
+          <button type="button" className="tagora-dark-outline-action" onClick={() => void loadRows()}>
+            Réessayer
+          </button>
         </div>
       ) : null}
-
+      {!errorMessage ? (
+      <>
       <div className="tagora-panel" style={{ marginTop: 24 }}>
         <div
           style={{
@@ -625,6 +630,8 @@ export default function DirectionPayrollPage() {
           </table>
         </div>
       </section>
+      </>
+      ) : null}
     </div>
   );
 }

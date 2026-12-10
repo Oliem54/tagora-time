@@ -77,6 +77,9 @@ export default function EmployeDocumentsPage() {
   const { user, loading: accessLoading, hasPermission } = useCurrentAccess();
   const [loading, setLoading] = useState(true);
   const [rows, setRows] = useState<DocumentRow[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [proofWarning, setProofWarning] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
   const userId = user?.id ?? null;
   const canUseDocuments = hasPermission("documents");
 
@@ -88,11 +91,15 @@ export default function EmployeDocumentsPage() {
 
       if (!userId || !canUseDocuments) {
         setRows([]);
+        setLoadError("");
+        setProofWarning("");
         setLoading(false);
         return;
       }
 
       setLoading(true);
+      setLoadError("");
+      setProofWarning("");
 
       const { data: dossiersData, error: dossiersError } = await supabase
         .from("dossiers")
@@ -101,7 +108,7 @@ export default function EmployeDocumentsPage() {
         .order("id", { ascending: false });
 
       if (dossiersError) {
-        setRows([]);
+        setLoadError("La liste des interventions n'a pas pu être chargée.");
         setLoading(false);
         return;
       }
@@ -115,16 +122,20 @@ export default function EmployeDocumentsPage() {
         return;
       }
 
-      const [{ data: mediasData }, { data: notesData }] = await Promise.all([
-        supabase
-          .from("photos_dossier")
-          .select("id, dossier_id, image_url")
-          .in("dossier_id", dossierIds),
-        supabase
-          .from("notes_dossier")
-          .select("id, dossier_id")
-          .in("dossier_id", dossierIds),
-      ]);
+      const [{ data: mediasData, error: mediasError }, { data: notesData, error: notesError }] =
+        await Promise.all([
+          supabase
+            .from("photos_dossier")
+            .select("id, dossier_id, image_url")
+            .in("dossier_id", dossierIds),
+          supabase
+            .from("notes_dossier")
+            .select("id, dossier_id")
+            .in("dossier_id", dossierIds),
+        ]);
+      if (mediasError || notesError) {
+        setProofWarning("Les comptes de preuves n'ont pas tous pu être chargés.");
+      }
 
       const mediaCountByDossier: Record<number, number> = {};
       ((mediasData ?? []) as MediaRow[]).forEach((item) => {
@@ -162,7 +173,7 @@ export default function EmployeDocumentsPage() {
     }
 
     void loadDocuments();
-  }, [accessLoading, canUseDocuments, userId]);
+  }, [accessLoading, canUseDocuments, reloadKey, userId]);
 
   if (accessLoading) {
     return <TagoraLoadingScreen isLoading message="Chargement de votre espace..." fullScreen />;
@@ -184,7 +195,9 @@ export default function EmployeDocumentsPage() {
               <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap", alignItems: "center", marginBottom: 18 }}>
                 <div>
                   <h2 className="section-title" style={{ marginBottom: 8 }}>Mes interventions</h2>
-                  <p className="tagora-note">{rows.length} element{rows.length > 1 ? "s" : ""}</p>
+                  <p className="tagora-note">
+                    {loadError ? "Liste indisponible" : `${rows.length} élément${rows.length > 1 ? "s" : ""}`}
+                  </p>
                 </div>
 
                 <div className="tagora-actions">
@@ -204,8 +217,20 @@ export default function EmployeDocumentsPage() {
                 </div>
               </div>
 
+              {proofWarning ? <p className="tagora-note">{proofWarning}</p> : null}
               {loading ? (
                 <p className="tagora-note">Chargement...</p>
+              ) : loadError ? (
+                <div className="tagora-panel-muted">
+                  <p className="tagora-note">{loadError}</p>
+                  <button
+                    type="button"
+                    className="tagora-dark-outline-action"
+                    onClick={() => setReloadKey((value) => value + 1)}
+                  >
+                    Réessayer
+                  </button>
+                </div>
               ) : rows.length === 0 ? (
                 <div className="tagora-panel-muted">
                   <p className="tagora-note">Aucune intervention.</p>
@@ -226,7 +251,9 @@ export default function EmployeDocumentsPage() {
                     <tbody>
                       {rows.map((row) => (
                         <tr key={row.id}>
-                          <td style={tableCellStyle}>{row.referenceLiee}</td>
+                          <td style={tableCellStyle}>
+                            <Link href={`/employe/dossiers/${row.id}`}>{row.referenceLiee}</Link>
+                          </td>
                           <td style={tableCellStyle}>{row.client}</td>
                           <td style={tableCellStyle}>{row.type}</td>
                           <td style={tableCellStyle}>{row.dateHeure}</td>

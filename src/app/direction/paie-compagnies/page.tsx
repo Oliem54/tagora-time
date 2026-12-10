@@ -5,6 +5,8 @@ import AccessNotice from "@/app/components/AccessNotice";
 import DirectionFinanceRestrictedScreen from "@/app/components/direction/DirectionFinanceRestrictedScreen";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
+import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
 
 type OperationalTimeRow = {
   id: string | number;
@@ -15,12 +17,11 @@ type OperationalTimeRow = {
 };
 
 function todayIso() {
-  return new Date().toISOString().slice(0, 10);
+  return civilDateIso(new Date());
 }
 
 function firstDayOfMonthIso() {
-  const d = new Date();
-  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10);
+  return firstCivilDayOfMonthIso(new Date());
 }
 
 function toNumber(value: unknown) {
@@ -125,7 +126,7 @@ export default function DirectionPaieCompagniesOperationalPage() {
       operationalTitle="Heures par compagnie (repartition Oliem / Titan, sans montants)"
     >
       {errorMessage ? (
-        <AccessNotice title="Chargement limite" description={errorMessage} />
+        <AccessNotice title="Données indisponibles" description={financeDataUnavailable(errorMessage)} />
       ) : (
         <>
           <div className="tagora-panel" style={{ marginBottom: 18, padding: 16 }}>
