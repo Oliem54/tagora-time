@@ -32,6 +32,12 @@ import { MISSING_EXPECTED_PUNCH_PRIORITY_REASON_LABEL } from "@/app/lib/horodate
 import { resolveHorodateurPendingExceptionDisplay } from "@/app/lib/horodateur-exception-display.shared";
 import { getLocalWorkDate } from "@/app/lib/horodateur-v1/rules";
 import {
+  officialShiftStatusLabel,
+  rowBelongsToSupervisionSpace,
+  SUPERVISION_SPACES,
+  type SupervisionSpace,
+} from "@/app/lib/horodateur-v1/supervision-space.shared";
+import {
   fetchHororaNexusSession,
 } from "@/app/lib/auth/horora-nexus-session.client";
 import { getCompanyLabel } from "@/app/lib/account-requests.shared";
@@ -656,6 +662,7 @@ export default function DirectionHorodateurPage() {
   const [selectedEventType, setSelectedEventType] =
     useState<(typeof DIRECTION_EVENT_TYPES)[number]>("punch_in");
   const [note, setNote] = useState("");
+  const [supervisionSpace, setSupervisionSpace] = useState<SupervisionSpace>("service");
   const [liveFilter, setLiveFilter] = useState<LiveFilter>("tous");
   const [liveSearch, setLiveSearch] = useState("");
   const [liveCompany, setLiveCompany] = useState<"all" | "oliem_solutions" | "titan_produits_industriels">("all");
@@ -771,6 +778,15 @@ export default function DirectionHorodateurPage() {
       const state = getRowState(row);
       const attention = liveRowNeedsAttention(row);
       const presence = mapDirectionPresenceStatus(state, { needsAttention: attention });
+      if (
+        !rowBelongsToSupervisionSpace({
+          space: supervisionSpace,
+          working: isCurrentlyWorkingState(state),
+          needsAttention: attention,
+        })
+      ) {
+        return false;
+      }
       switch (liveFilter) {
         case "en_service":
           return presence === "en_service";
@@ -786,7 +802,7 @@ export default function DirectionHorodateurPage() {
           return true;
       }
     });
-  }, [board, liveCompany, liveFilter, liveSearch]);
+  }, [board, liveCompany, liveFilter, liveSearch, supervisionSpace]);
   const currentlyWorking = useMemo(
     () =>
       board.filter((row) => isCurrentlyWorkingState(getRowState(row))),
@@ -1269,9 +1285,10 @@ export default function DirectionHorodateurPage() {
       return;
     }
 
+    setSupervisionSpace("review");
     setHighlightedExceptionEmployeeId(employeeId);
     setLiveDetailEmployeeId(null);
-    window.requestAnimationFrame(() => {
+    window.setTimeout(() => {
       exceptionsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       const target = document.querySelector(
         `[data-horodateur-exception-employee="${employeeId}"]`
@@ -1567,19 +1584,60 @@ export default function DirectionHorodateurPage() {
           </AppCard>
         ) : null}
 
+        <div className="horodateur-direction-filter-chips" role="tablist" aria-label="Espaces de supervision">
+          {SUPERVISION_SPACES.map((space) => (
+            <button
+              key={space.id}
+              type="button"
+              role="tab"
+              aria-selected={supervisionSpace === space.id}
+              className={`horodateur-direction-filter-chip${
+                supervisionSpace === space.id ? " horodateur-direction-filter-chip--active" : ""
+              }`}
+              onClick={() => {
+                setSupervisionSpace(space.id);
+                setLiveFilter("tous");
+              }}
+            >
+              {space.label}
+            </button>
+          ))}
+        </div>
+
         <SectionCard
           className="horodateur-live-section"
-          title="Employés actuellement au travail"
+          title={
+            supervisionSpace === "review"
+              ? "À vérifier"
+              : supervisionSpace === "history"
+                ? "Historique du jour"
+                : "En service"
+          }
           subtitle={
-            liveTodayWorkDate
-              ? `Supervision du jour (Montréal) · ${liveTodayWorkDate}${
-                  lastSyncedAt
-                    ? ` · dernière sync Montréal ${formatShortDateTime(lastSyncedAt)}`
-                    : ""
-                }`
-              : "Qui est en service, en pause ou au dîner, avec le dernier pointage."
+            supervisionSpace === "review"
+              ? "Personnes et exceptions qui attendent une décision. Les heures affichées restent celles déjà calculées."
+              : supervisionSpace === "history"
+                ? "Personnes qui ne sont pas en service et n'ont rien à décider aujourd'hui."
+                : liveTodayWorkDate
+                  ? `Jour de Montréal · ${liveTodayWorkDate}${
+                      lastSyncedAt
+                        ? ` · dernière mise à jour ${formatShortDateTime(lastSyncedAt)}`
+                        : ""
+                    }`
+                  : "Qui est en service, en pause ou au dîner."
           }
         >
+          {supervisionSpace === "history" ? (
+            <div className="horodateur-live-toolbar">
+              <Link href="/direction/horodateur/registre" className="tagora-dark-outline-action">
+                Registre des heures
+              </Link>
+              <Link href="/direction/horodateur/quarts" className="tagora-dark-outline-action">
+                Quarts passés
+              </Link>
+            </div>
+          ) : null}
+          {supervisionSpace === "service" ? (
           <div className="horodateur-live-now-block">
             {currentlyWorking.length > 0 ? (
               <div className="horodateur-live-now-grid">
@@ -1610,6 +1668,7 @@ export default function DirectionHorodateurPage() {
               </p>
             )}
           </div>
+          ) : null}
           <div className="horodateur-live-toolbar">
             <label className="ui-stack-xs horodateur-live-search">
               <span className="ui-eyebrow">Recherche employé</span>
@@ -1641,14 +1700,13 @@ export default function DirectionHorodateurPage() {
               </select>
             </label>
           </div>
+          {supervisionSpace === "service" ? (
           <div className="horodateur-direction-filter-chips horodateur-live-filter-chips">
             {[
-              ["tous", `Tous (${board.length})`],
-              ["en_service", `En service (${board.filter((row) => getRowState(row) === "en_quart").length})`],
+              ["tous", `Tous (${currentlyWorking.length})`],
+              ["en_service", `En quart (${board.filter((row) => getRowState(row) === "en_quart").length})`],
               ["en_pause", `En pause (${board.filter((row) => getRowState(row) === "en_pause").length})`],
               ["au_diner", `Au dîner (${board.filter((row) => getRowState(row) === "en_diner").length})`],
-              ["absent", `Absent (${board.filter((row) => !isCurrentlyWorkingState(getRowState(row)) && getRowState(row) !== "termine").length})`],
-              ["attention", `Attention requise (${board.filter((row) => liveRowNeedsAttention(row)).length})`],
             ].map(([value, label]) => {
               const active = liveFilter === value;
 
@@ -1666,6 +1724,7 @@ export default function DirectionHorodateurPage() {
               );
             })}
           </div>
+          ) : null}
 
           {hasEmployees ? (
             <div className="horodateur-live-board">
@@ -1866,7 +1925,17 @@ export default function DirectionHorodateurPage() {
                   </li>
                   <li className="horodateur-direction-detail-list-item">
                     <strong>Quart du jour</strong> — {formatMinutes(resolveDisplayedPayableMinutes(detailRow, displayNowMs))}
-                    {detailRow.todayShift?.status ? ` · ${detailRow.todayShift.status}` : ""}
+                    {selectLiveHoursCounter({
+                      currentState: getRowState(detailRow),
+                      nowMs: displayNowMs,
+                      officialStoredMinutes: detailRow.todayShift?.payable_minutes,
+                      live: detailRow.todayTimeDisplay,
+                    }).provisional
+                      ? " · estimation, le total officiel suivra la clôture"
+                      : ""}
+                    {officialShiftStatusLabel(detailRow.todayShift?.status)
+                      ? ` · ${officialShiftStatusLabel(detailRow.todayShift?.status)}`
+                      : ""}
                   </li>
                   <li
                     className={`horodateur-direction-detail-list-item${
@@ -1924,9 +1993,20 @@ export default function DirectionHorodateurPage() {
                 Aucun employé actif à afficher pour le moment.
               </p>
             </AppCard>
+          ) : filteredBoard.length === 0 ? (
+            <AppCard tone="muted" className="ui-stack-sm">
+              <p className="ui-text-muted" style={{ margin: 0 }}>
+                {supervisionSpace === "review"
+                  ? "Rien à vérifier pour le moment."
+                  : supervisionSpace === "history"
+                    ? "Aucune autre présence à montrer pour ce jour."
+                    : "Personne ne correspond à cette recherche."}
+              </p>
+            </AppCard>
           ) : null}
         </SectionCard>
 
+        {supervisionSpace === "review" ? (
         <div ref={exceptionsSectionRef} id="horodateur-exceptions-section">
         <SectionCard
           title="Exceptions à approuver"
@@ -2002,6 +2082,7 @@ export default function DirectionHorodateurPage() {
           )}
         </SectionCard>
         </div>
+        ) : null}
 
         <div ref={punchManualSectionRef} id="horodateur-punch-manuel-section">
         <details className="horodateur-direction-secondary-panel">
