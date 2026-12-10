@@ -69,6 +69,7 @@ export function interactiveChoices(options: {
       ];
     }
     const meal = options.eventType.startsWith("dinner");
+    const start = options.eventType.endsWith("_debut");
     return [
       {
         choice: "still",
@@ -78,7 +79,13 @@ export function interactiveChoices(options: {
       },
       {
         choice: "confirm_scheduled",
-        label: `Je confirme son retour à ${time}.`,
+        label: start
+          ? meal
+            ? `Je confirme le début de son dîner à ${time}.`
+            : `Je confirme le début de sa pause à ${time}.`
+          : meal
+            ? `Je confirme son retour de dîner à ${time}.`
+            : `Je confirme son retour de pause à ${time}.`,
         effect: "declaration_only",
         consumesToken: true,
       },

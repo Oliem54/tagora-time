@@ -14,6 +14,8 @@ import {
   renderSmsTemplate,
   resolveEffectiveAlert,
   simulateNotificationScenario,
+  smsDeliveryStatusLabel,
+  validateDeclaredClockTime,
   type NotificationAlertCategory,
   type NotificationCenterConfig,
   type NotificationChannel,
@@ -54,14 +56,54 @@ type LoadPayload = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
-  not_generated: "Non généré",
-  skipped: "Ignoré",
-  queued: "En attente",
-  accepted: "Accepté par Twilio",
-  sent: "Envoyé",
-  delivered: "Livré",
-  failed: "Échoué",
+  not_generated: smsDeliveryStatusLabel("not_generated"),
+  skipped: smsDeliveryStatusLabel("skipped"),
+  queued: smsDeliveryStatusLabel("queued"),
+  accepted: smsDeliveryStatusLabel("accepted"),
+  sent: smsDeliveryStatusLabel("sent"),
+  delivered: smsDeliveryStatusLabel("delivered"),
+  failed: smsDeliveryStatusLabel("failed"),
 };
+
+const PUNCH_CATEGORIES = [
+  "missing_entry",
+  "missing_exit",
+  "missing_break_start",
+  "missing_break_end",
+  "missing_meal_start",
+  "missing_meal_end",
+] as const;
+
+type SimulatorScenario =
+  | "no_response"
+  | "late_response"
+  | "still_working"
+  | "punch_between"
+  | "past_declaration";
+
+function scenarioTiming(scenario: SimulatorScenario): {
+  responseAtMinute: number | null;
+  punchAtMinute: number | null;
+} {
+  switch (scenario) {
+    case "late_response":
+      return { responseAtMinute: 20, punchAtMinute: null };
+    case "still_working":
+      return { responseAtMinute: 8, punchAtMinute: null };
+    case "punch_between":
+      return { responseAtMinute: null, punchAtMinute: 12 };
+    case "past_declaration":
+      return { responseAtMinute: 6, punchAtMinute: null };
+    default:
+      return { responseAtMinute: null, punchAtMinute: null };
+  }
+}
+
+function minutesToClock(minutes: number): string {
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
 
 const CHANNEL_LABEL: Record<NotificationChannel, string> = {
   sms_immediate: "SMS immédiat",
@@ -83,7 +125,11 @@ export default function NotificationCenterClient() {
   const [selected, setSelected] = useState<number[]>([]);
   const [focusId, setFocusId] = useState<number | null>(null);
   const [advanced, setAdvanced] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [scenarioTime, setScenarioTime] = useState("15:30");
+  const [scenario, setScenario] = useState<SimulatorScenario>("no_response");
+  const [declaredTime, setDeclaredTime] = useState("07:45");
+  const [previewCategory, setPreviewCategory] = useState<NotificationAlertCategory>("missing_exit");
 
   useEffect(() => {
     void refresh();
@@ -112,6 +158,9 @@ export default function NotificationCenterClient() {
       setHistory(body.history);
       setAudit(body.audit);
       setPersisted(body.persisted);
+      setSelected(
+        body.config.coverage.mode === "selected" ? body.config.coverage.employeeIds : []
+      );
       setFocusId(body.employees[0]?.employeeId ?? null);
       setMessage(feedback.message);
     } catch {
@@ -131,16 +180,19 @@ export default function NotificationCenterClient() {
     : { text: "", covered: 0, activeSmsCategories: 0, recipients: 0 };
   const focus = activeEmployees.find((person) => person.employeeId === focusId) ?? null;
   const preview = config && focus
-    ? previewRecipients({ config, employee: focus, category: "missing_exit" })
+    ? previewRecipients({ config, employee: focus, category: previewCategory })
     : null;
+  const timing = scenarioTiming(scenario);
+  const declaredClock = validateDeclaredClockTime(declaredTime);
   const simulation = config && focus
     ? simulateNotificationScenario({
         config,
         employee: focus,
-        category: "missing_exit",
+        category: previewCategory,
         scheduledLabel: scenarioTime,
         forgotten: true,
-        responseAtMinute: 12,
+        responseAtMinute: timing.responseAtMinute,
+        punchAtMinute: timing.punchAtMinute,
       })
     : null;
 
@@ -172,8 +224,9 @@ export default function NotificationCenterClient() {
   }
 
   async function save() {
-    if (!config) return;
+    if (!config || saving) return;
     const confirmation = centerSaveConfirmation();
+    setSaving(true);
     setMessage("Enregistrement…");
     try {
       const response = await fetch(
@@ -195,6 +248,8 @@ export default function NotificationCenterClient() {
       await refresh(confirmation);
     } catch {
       setMessage(centerTransportError().message);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -221,7 +276,7 @@ export default function NotificationCenterClient() {
             ...current,
             coverage: {
               ...current.coverage,
-              mode: selected.length > 0 ? "selected" : "all_active",
+              mode: "selected",
               employeeIds: selected,
             },
           }
@@ -349,6 +404,52 @@ export default function NotificationCenterClient() {
                 />
               </label>
               <label>
+                <input
+                  type="checkbox"
+                  checked={config.quietHours.enabled}
+                  onChange={(event) =>
+                    setConfig({
+                      ...config,
+                      quietHours: { ...config.quietHours, enabled: event.target.checked },
+                    })
+                  }
+                />
+                Heures de tranquillité
+              </label>
+              <label>
+                Début
+                <input
+                  type="time"
+                  value={minutesToClock(config.quietHours.startMinutes)}
+                  onChange={(event) => {
+                    const parsed = validateDeclaredClockTime(event.target.value);
+                    if (!parsed.ok) return;
+                    const [hour, minute] = parsed.time.split(":").map(Number);
+                    setConfig({
+                      ...config,
+                      quietHours: { ...config.quietHours, startMinutes: hour * 60 + minute },
+                    });
+                  }}
+                />
+              </label>
+              <label>
+                Fin
+                <input
+                  type="time"
+                  value={minutesToClock(config.quietHours.endMinutes)}
+                  onChange={(event) => {
+                    const parsed = validateDeclaredClockTime(event.target.value);
+                    if (!parsed.ok) return;
+                    const [hour, minute] = parsed.time.split(":").map(Number);
+                    setConfig({
+                      ...config,
+                      quietHours: { ...config.quietHours, endMinutes: hour * 60 + minute },
+                    });
+                  }}
+                />
+              </label>
+              <p>Aucun SMS pendant cette plage. L'anomalie reste visible dans HORORA.</p>
+              <label>
                 Message de sortie manquante
                 <textarea
                   value={config.templates.fr.missing_exit ?? ""}
@@ -389,6 +490,8 @@ export default function NotificationCenterClient() {
             </button>
             <button type="button" onClick={() => setSelected([])}>Tout retirer</button>
             <button type="button" onClick={coverSelection}>Appliquer la sélection</button>
+            <p>Une sélection vide ne couvre personne. « Tous les employés actifs » reste un choix séparé.</p>
+            <p>L'équipe affichée reprend la fonction de la fiche. Aucun département distinct n'est enregistré.</p>
             <button
               type="button"
               onClick={() =>
@@ -451,7 +554,88 @@ export default function NotificationCenterClient() {
           {config.recipients.map((recipient) => (
             <article key={recipient.id} className="notification-rule">
               <strong>{recipient.name}</strong>
-              <span>{CHANNEL_LABEL[recipient.channel]}</span>
+              <select
+                value={recipient.channel}
+                onChange={(event) =>
+                  setConfig({
+                    ...config,
+                    recipients: config.recipients.map((item) =>
+                      item.id === recipient.id
+                        ? { ...item, channel: event.target.value as NotificationChannel }
+                        : item
+                    ),
+                  })
+                }
+              >
+                {NOTIFICATION_CHANNELS.map((channel) => (
+                  <option key={channel} value={channel}>{CHANNEL_LABEL[channel]}</option>
+                ))}
+              </select>
+              <label>
+                Remplaçant
+                <select
+                  value={recipient.backupRecipientId ?? ""}
+                  onChange={(event) =>
+                    setConfig({
+                      ...config,
+                      recipients: config.recipients.map((item) =>
+                        item.id === recipient.id
+                          ? { ...item, backupRecipientId: event.target.value || null }
+                          : item
+                      ),
+                    })
+                  }
+                >
+                  <option value="">Aucun</option>
+                  {config.recipients
+                    .filter((item) => item.id !== recipient.id)
+                    .map((item) => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                Équipe suivie
+                <select
+                  value={recipient.teams[0] ?? ""}
+                  onChange={(event) =>
+                    setConfig({
+                      ...config,
+                      recipients: config.recipients.map((item) =>
+                        item.id === recipient.id
+                          ? { ...item, teams: event.target.value ? [event.target.value] : [] }
+                          : item
+                      ),
+                    })
+                  }
+                >
+                  <option value="">Toutes les équipes</option>
+                  {teams.map((item) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+              {PUNCH_CATEGORIES.map((category) => (
+                <label key={category}>
+                  <input
+                    type="checkbox"
+                    checked={recipient.categories.includes(category)}
+                    onChange={(event) =>
+                      setConfig({
+                        ...config,
+                        recipients: config.recipients.map((item) => {
+                          if (item.id !== recipient.id) return item;
+                          const categories = event.target.checked
+                            ? [...item.categories, category]
+                            : item.categories.filter((value) => value !== category);
+                          return { ...item, categories };
+                        }),
+                      })
+                    }
+                  />
+                  {notificationCategoryLabel(category)}
+                </label>
+              ))}
               <button
                 type="button"
                 onClick={() =>
@@ -503,7 +687,21 @@ export default function NotificationCenterClient() {
           {preview && (
             <article className="notification-focus">
               <h2>Qui recevra cette alerte ?</h2>
-              <p>Événement : sortie manquante{focus ? ` de ${focus.fullName}` : ""}.</p>
+              <label>
+                Événement simulé
+                <select
+                  value={previewCategory}
+                  onChange={(event) => setPreviewCategory(event.target.value as NotificationAlertCategory)}
+                >
+                  {PUNCH_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>{notificationCategoryLabel(category)}</option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                Événement : {notificationCategoryLabel(previewCategory)}
+                {focus ? ` de ${focus.fullName}` : ""}.
+              </p>
               <p>{preview.summary}</p>
               {preview.noDirectionRecipient && (
                 <p>Aucun responsable SMS. L'alerte reste dans HORORA, sans routage vers une autre personne.</p>
@@ -529,7 +727,7 @@ export default function NotificationCenterClient() {
                 <th>Statut</th>
                 <th>Réponse</th>
                 <th>Exception</th>
-                <th>Twilio</th>
+                <th>Référence d'envoi</th>
                 <th>Livraison</th>
               </tr>
             </thead>
@@ -546,7 +744,15 @@ export default function NotificationCenterClient() {
                   <td>{row.response ?? "—"}</td>
                   <td>{row.exceptionId ?? "—"}</td>
                   <td>{row.providerSid ?? "Non enregistré"}</td>
-                  <td>{row.deliveryStatus === "delivered" ? "Livré" : row.status === "accepted" ? "Accepté, pas encore livré" : "—"}</td>
+                  <td>
+                    {row.deliveryStatus === "delivered"
+                      ? "Livré"
+                      : row.status === "accepted"
+                        ? "Livraison non confirmée"
+                        : row.status === "failed"
+                          ? "Échec"
+                          : "—"}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -555,9 +761,32 @@ export default function NotificationCenterClient() {
           {history.length === 0 && <p>Aucune notification sur les 90 derniers jours.</p>}
           <h2>Tester ma configuration</h2>
           <label>
+            Situation
+            <select value={scenario} onChange={(event) => setScenario(event.target.value as SimulatorScenario)}>
+              <option value="no_response">Aucune réponse</option>
+              <option value="late_response">Réponse tardive</option>
+              <option value="still_working">L'employé travaille encore</option>
+              <option value="punch_between">Pointage réel entre deux rappels</option>
+              <option value="past_declaration">Déclaration d'une heure déjà passée</option>
+            </select>
+          </label>
+          <label>
             Heure prévue
             <input value={scenarioTime} onChange={(event) => setScenarioTime(event.target.value)} />
           </label>
+          {scenario === "past_declaration" && (
+            <label>
+              Heure déclarée
+              <input value={declaredTime} onChange={(event) => setDeclaredTime(event.target.value)} />
+            </label>
+          )}
+          {scenario === "past_declaration" && (
+            <p>
+              {declaredClock.ok
+                ? `${declaredClock.time} est accepté comme déclaration. Ce n'est pas un pointage.`
+                : declaredClock.message}
+            </p>
+          )}
           {simulation && (
             <ul>
               {simulation.steps.map((step) => (
@@ -585,7 +814,9 @@ export default function NotificationCenterClient() {
       )}
 
       <div className="notification-save">
-        <button type="button" onClick={() => void save()}>Enregistrer</button>
+        <button type="button" onClick={() => void save()} disabled={saving}>
+          {saving ? "Enregistrement…" : "Enregistrer"}
+        </button>
         <button
           type="button"
           onClick={() => setConfig(defaultNotificationCenterConfig(config.organizationId, config.reminderDelayMinutes))}

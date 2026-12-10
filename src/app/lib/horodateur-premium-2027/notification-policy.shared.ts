@@ -109,6 +109,13 @@ export type SmsTemplateSet = {
   en: Record<string, string>;
 };
 
+export type QuietHours = {
+  enabled: boolean;
+  /** Minute du jour, 0 à 1439, fuseau de l'entreprise. */
+  startMinutes: number;
+  endMinutes: number;
+};
+
 export type NotificationCenterConfig = {
   version: 1;
   organizationId: string;
@@ -117,6 +124,7 @@ export type NotificationCenterConfig = {
   tokenTtlMinutes: number;
   employeeDailySmsLimit: number;
   directionDailySmsLimit: number;
+  quietHours: QuietHours;
   categories: Record<NotificationAlertCategory, CategoryRule>;
   coverage: CoverageRule;
   teamRules: TeamCategoryRule[];
@@ -322,6 +330,18 @@ export function defaultSmsTemplates(): SmsTemplateSet {
         "HORORA : {{nom}} n'a pas confirmé sa sortie de {{heure}}. Répondre : {{lien}}",
       direction_missing_entry:
         "HORORA : {{nom}} n'a pas confirmé son entrée de {{heure}}. Répondre : {{lien}}",
+      missing_break_start:
+        "HORORA : ta pause prévue à {{heure}} n'est pas confirmée. {{lien}}",
+      missing_break_end:
+        "HORORA : ton retour de pause prévu à {{heure}} n'est pas confirmé. {{lien}}",
+      direction_missing_break_start:
+        "HORORA : {{nom}} n'a pas confirmé sa pause de {{heure}}. Répondre : {{lien}}",
+      direction_missing_break_end:
+        "HORORA : {{nom}} n'a pas confirmé son retour de pause de {{heure}}. Répondre : {{lien}}",
+      direction_missing_meal_start:
+        "HORORA : {{nom}} n'a pas confirmé son dîner de {{heure}}. Répondre : {{lien}}",
+      direction_missing_meal_end:
+        "HORORA : {{nom}} n'a pas confirmé son retour de dîner de {{heure}}. Répondre : {{lien}}",
     },
     en: {
       preventive_shift_end:
@@ -350,6 +370,7 @@ export function defaultNotificationCenterConfig(
     tokenTtlMinutes: HORORA_DEFAULT_TOKEN_TTL_MINUTES,
     employeeDailySmsLimit: HORORA_DEFAULT_EMPLOYEE_SMS_DAILY_LIMIT,
     directionDailySmsLimit: HORORA_DEFAULT_DIRECTION_SMS_DAILY_LIMIT,
+    quietHours: { enabled: false, startMinutes: 22 * 60, endMinutes: 6 * 60 },
     categories: defaultCategoryRules(reminderMinutes),
     coverage: {
       mode: "all_active",
@@ -370,6 +391,61 @@ export function minutesAfterScheduled(currentMinutes: number, scheduledMinutes: 
   if (delta < -12 * 60) delta += 24 * 60;
   if (delta > 12 * 60) delta -= 24 * 60;
   return delta;
+}
+
+export function isQuietHour(
+  nowMinutes: number | null | undefined,
+  quiet: QuietHours | undefined
+): boolean {
+  if (!quiet?.enabled || nowMinutes == null || !Number.isFinite(nowMinutes)) return false;
+  const start = quiet.startMinutes;
+  const end = quiet.endMinutes;
+  if (start === end) return false;
+  const minute = ((Math.floor(nowMinutes) % 1440) + 1440) % 1440;
+  if (start < end) return minute >= start && minute < end;
+  return minute >= start || minute < end;
+}
+
+export function incidentScheduleKey(eventType: string, scheduledLabel: string): string {
+  return `${eventType}|${scheduledLabel}`;
+}
+
+export function validateDeclaredClockTime(
+  value: string | null | undefined
+): { ok: true; time: string } | { ok: false; message: string } {
+  const text = value?.trim() ?? "";
+  const match = /^(\d{1,2}):(\d{2})$/.exec(text);
+  if (!match) {
+    return { ok: false, message: "Indiquez une heure valide, par exemple 16:30." };
+  }
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) {
+    return { ok: false, message: "Indiquez une heure valide, par exemple 16:30." };
+  }
+  return { ok: true, time: `${String(hour).padStart(2, "0")}:${match[2]}` };
+}
+
+export function classifySmsLinkState(options: {
+  usedAt: string | null;
+  expiresAt: string;
+  now: number;
+}): "used" | "expired" | "ready" {
+  if (options.usedAt) return "used";
+  const expires = new Date(options.expiresAt).getTime();
+  if (!Number.isFinite(expires) || expires < options.now) return "expired";
+  return "ready";
+}
+
+export function directionActorMayAnswer(options: {
+  actorEmployeeId: number | null;
+  recipientEmployeeId: number | null;
+}): boolean {
+  return (
+    options.actorEmployeeId != null &&
+    options.recipientEmployeeId != null &&
+    options.actorEmployeeId === options.recipientEmployeeId
+  );
 }
 
 export function isInsideSmsWindow(options: {
@@ -537,9 +613,28 @@ export function directionSmsRecipients(options: {
 }): NotificationRecipient[] {
   const effective = resolveEffectiveAlert(options);
   if (!effective.directionSms) return [];
-  return matchingNotificationRecipients(options).filter(
-    (recipient) => recipient.channel === "sms_immediate"
-  );
+  const selected: NotificationRecipient[] = [];
+  const seen = new Set<string>();
+  for (const recipient of matchingNotificationRecipients(options)) {
+    const channel = effectiveRecipientChannel(effective.directionChannel, recipient.channel);
+    if (channel !== "sms_immediate") continue;
+    if (!seen.has(recipient.id)) {
+      selected.push(recipient);
+      seen.add(recipient.id);
+    }
+    if (!recipient.backupRecipientId) continue;
+    const backup = options.config.recipients.find(
+      (item) =>
+        item.id === recipient.backupRecipientId &&
+        item.organizationId === options.config.organizationId
+    );
+    if (!backup || seen.has(backup.id)) continue;
+    const backupChannel = effectiveRecipientChannel(effective.directionChannel, backup.channel);
+    if (backupChannel !== "sms_immediate") continue;
+    selected.push(backup);
+    seen.add(backup.id);
+  }
+  return selected;
 }
 
 export function previewRecipients(options: {
@@ -639,7 +734,8 @@ export type SendDecision = {
     | "approved_absence"
     | "punch_not_required"
     | "real_punch_present"
-    | "no_recipient";
+    | "no_recipient"
+    | "quiet_hours";
 };
 
 export function decideNotification(options: {
@@ -657,6 +753,8 @@ export function decideNotification(options: {
   directionRecipientCount: number;
   /** Escalade Direction déjà émise pour cet incident. Distincte du rappel employé. */
   directionAlreadySent?: boolean;
+  /** Minute civile du jour. Les heures de tranquillité ne s'appliquent que si elle est fournie. */
+  nowMinutes?: number | null;
 }): SendDecision {
   const effective = resolveEffectiveAlert({
     config: options.config,
@@ -679,6 +777,9 @@ export function decideNotification(options: {
   }
   if (options.responseReceived) {
     return { sendEmployeeSms: false, sendDirectionSms: false, recordAnomaly, reason: "response_received" };
+  }
+  if (isQuietHour(options.nowMinutes, options.config.quietHours)) {
+    return { sendEmployeeSms: false, sendDirectionSms: false, recordAnomaly, reason: "quiet_hours" };
   }
   if (
     !isInsideSmsWindow({
@@ -792,6 +893,8 @@ export function simulateNotificationScenario(options: {
   scheduledLabel: string;
   forgotten: boolean;
   responseAtMinute: number | null;
+  /** Pointage réel apparu à ce décalage. Les rappels suivants s'arrêtent. */
+  punchAtMinute?: number | null;
 }): { steps: SimulationStep[]; sendsRealSms: false; messagePreview: string } {
   const effective = resolveEffectiveAlert(options);
   const preview = previewRecipients(options);
@@ -811,6 +914,8 @@ export function simulateNotificationScenario(options: {
     options.config.reminderDelayMinutes + 5,
     options.config.reminderDelayMinutes + 10,
   ];
+  if (options.responseAtMinute != null) offsets.push(options.responseAtMinute);
+  if (options.punchAtMinute != null) offsets.push(options.punchAtMinute);
   const unique = Array.from(new Set(offsets)).sort((a, b) => a - b);
   let employeeSent = false;
   let directionSent = false;
@@ -825,7 +930,9 @@ export function simulateNotificationScenario(options: {
       responseReceived:
         options.responseAtMinute != null && offset >= options.responseAtMinute,
       approvedAbsence: false,
-      realPunchPresent: !options.forgotten,
+      realPunchPresent:
+        !options.forgotten ||
+        (options.punchAtMinute != null && offset >= options.punchAtMinute),
       punchRequiredBySchedule: true,
       employeeSmsSentToday: employeeSent ? 1 : 0,
       directionSmsSentToday: directionSent ? 1 : 0,
@@ -948,17 +1055,47 @@ export function classifySmsDelivery(options: {
   return "sent";
 }
 
+export function smsDeliveryStatusLabel(status: SmsDeliveryClass): string {
+  switch (status) {
+    case "accepted":
+      return "Accepté par le service SMS — livraison non confirmée";
+    case "delivered":
+      return "Livré";
+    case "failed":
+      return "Échoué";
+    case "queued":
+      return "En attente";
+    case "skipped":
+      return "Ignoré";
+    case "sent":
+      return "Envoyé";
+    default:
+      return "Non généré";
+  }
+}
+
 export function sanitizeNotificationConfig(
   config: NotificationCenterConfig
 ): NotificationCenterConfig {
   const organizationId = config.organizationId;
   return {
     ...config,
+    quietHours: sanitizeQuietHours(config.quietHours),
     recipients: config.recipients
       .filter((recipient) => recipient.organizationId === organizationId)
       .map((recipient) => ({ ...recipient, canApprove: false as const })),
     overrides: config.overrides.filter((item) => Number.isInteger(item.employeeId)),
   };
+}
+
+function sanitizeQuietHours(value: QuietHours | undefined): QuietHours {
+  const fallback: QuietHours = { enabled: false, startMinutes: 22 * 60, endMinutes: 6 * 60 };
+  if (!value) return fallback;
+  const start = Number(value.startMinutes);
+  const end = Number(value.endMinutes);
+  if (!Number.isInteger(start) || start < 0 || start > 1439) return fallback;
+  if (!Number.isInteger(end) || end < 0 || end > 1439) return fallback;
+  return { enabled: value.enabled === true, startMinutes: start, endMinutes: end };
 }
 
 export function coverageSummary(options: {

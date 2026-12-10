@@ -16,6 +16,10 @@ import {
   type InteractiveChoice,
   type InteractivePunchEvent,
 } from "@/app/lib/horodateur-premium-2027/interactive-choices.shared";
+import {
+  classifySmsLinkState,
+  validateDeclaredClockTime,
+} from "@/app/lib/horodateur-premium-2027/notification-policy.shared";
 
 const TABLE = "horodateur_sms_action_tokens";
 
@@ -84,6 +88,7 @@ export type SmsActionView = {
   scheduledLabel?: string;
   employeeId?: number;
   organizationId?: string;
+  recipientRef?: string;
   choices?: ReturnType<typeof interactiveChoices>;
   message: string;
 };
@@ -95,14 +100,17 @@ export async function readSmsAction(rawToken: string): Promise<SmsActionView> {
   const supabase = createAdminSupabaseClient();
   const { data, error } = await supabase
     .from(TABLE)
-    .select("audience, event_type, scheduled_label, employee_id, organization_id, expires_at, used_at")
+    .select("audience, event_type, scheduled_label, employee_id, organization_id, recipient_ref, expires_at, used_at")
     .eq("token_hash", hashSmsActionToken(rawToken))
     .maybeSingle();
   if (error || !data) return { state: "invalid", message: "Ce lien n'est pas valide." };
-  if (data.used_at) return { state: "used", message: "Cette réponse a déjà été enregistrée." };
-  if (new Date(data.expires_at).getTime() < Date.now()) {
-    return { state: "expired", message: "Ce lien a expiré." };
-  }
+  const linkState = classifySmsLinkState({
+    usedAt: data.used_at,
+    expiresAt: data.expires_at,
+    now: Date.now(),
+  });
+  if (linkState === "used") return { state: "used", message: "Cette réponse a déjà été enregistrée." };
+  if (linkState === "expired") return { state: "expired", message: "Ce lien a expiré." };
   if (!isInteractivePunchEvent(data.event_type)) {
     return { state: "invalid", message: "Ce lien n'est pas valide." };
   }
@@ -114,6 +122,7 @@ export async function readSmsAction(rawToken: string): Promise<SmsActionView> {
     scheduledLabel: data.scheduled_label,
     employeeId: data.employee_id,
     organizationId: data.organization_id,
+    recipientRef: typeof data.recipient_ref === "string" ? data.recipient_ref : undefined,
     choices: interactiveChoices({
       audience,
       eventType: data.event_type,
@@ -165,8 +174,11 @@ export async function consumeSmsAction(options: {
   }
   const selected = view.choices.find((item) => item.choice === options.choice);
   if (!selected) return { ok: false, status: 400, message: "Ce choix n'est pas proposé." };
-  if (options.choice === "other_time" && !options.declaredTime) {
-    return { ok: false, status: 400, message: "Indiquez l'heure déclarée." };
+  let declaredTime = options.declaredTime;
+  if (options.choice === "other_time") {
+    const clock = validateDeclaredClockTime(options.declaredTime);
+    if (!clock.ok) return { ok: false, status: 400, message: clock.message };
+    declaredTime = clock.time;
   }
   if (!selected.consumesToken) {
     return { ok: true, effect: selected.effect };
@@ -177,7 +189,7 @@ export async function consumeSmsAction(options: {
     .update({
       used_at: new Date().toISOString(),
       choice: options.choice,
-      declared_time: options.declaredTime,
+      declared_time: declaredTime,
       actor_user_id: options.actorUserId,
     })
     .eq("token_hash", hashSmsActionToken(options.rawToken))
@@ -193,7 +205,7 @@ export async function consumeSmsAction(options: {
     eventType: data.event_type,
     scheduledLabel: data.scheduled_label,
     choice: options.choice,
-    declaredTime: options.declaredTime,
+    declaredTime,
   });
   return { ok: true, effect: selected.effect };
 }

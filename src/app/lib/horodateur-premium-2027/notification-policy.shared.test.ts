@@ -7,7 +7,12 @@ import {
 } from "@/app/lib/horodateur-premium-2027/interactive-choices.shared";
 import {
   classifySmsDelivery,
+  classifySmsLinkState,
+  directionActorMayAnswer,
+  isQuietHour,
   presentNotificationHistory,
+  smsDeliveryStatusLabel,
+  validateDeclaredClockTime,
   coverageSummary,
   decideNotification,
   defaultNotificationCenterConfig,
@@ -520,5 +525,180 @@ describe("premium notification policy", () => {
     expect(choices.find((item) => item.choice === "scheduled")?.effect).toBe("declaration_only");
     expect(choiceStopsReminders("still")).toBe(true);
     expect(choiceStopsReminders("now")).toBe(false);
+  });
+
+  it("names a pause start and a meal return differently", () => {
+    const pause = interactiveChoices({
+      audience: "direction",
+      eventType: "pause_debut",
+      scheduledLabel: "10:00",
+    });
+    const meal = interactiveChoices({
+      audience: "direction",
+      eventType: "dinner_fin",
+      scheduledLabel: "12:30",
+    });
+    expect(pause.find((item) => item.choice === "confirm_scheduled")?.label).toContain("début de sa pause");
+    expect(meal.find((item) => item.choice === "confirm_scheduled")?.label).toContain("retour de dîner");
+  });
+
+  it("includes the backup manager in the direction text plan", () => {
+    const config = defaultNotificationCenterConfig(ORG);
+    config.categories.missing_break_start.enabled = true;
+    config.categories.missing_break_start.directionChannel = "sms_immediate";
+    config.recipients = [
+      {
+        id: "primary",
+        name: "Primaire",
+        organizationId: ORG,
+        employeeId: 4,
+        categories: ["missing_break_start"],
+        channel: "sms_immediate",
+        employeeIds: [21],
+        teams: ["Livraison"],
+        departments: [],
+        backupRecipientId: "backup",
+        canApprove: false,
+      },
+      {
+        id: "backup",
+        name: "Remplaçant",
+        organizationId: ORG,
+        employeeId: 9,
+        categories: [],
+        channel: "sms_immediate",
+        employeeIds: [],
+        teams: [],
+        departments: [],
+        backupRecipientId: null,
+        canApprove: false,
+      },
+    ];
+    expect(
+      directionSmsRecipients({
+        config,
+        employee: employee(),
+        category: "missing_break_start",
+      }).map((recipient) => recipient.id)
+    ).toEqual(["primary", "backup"]);
+  });
+
+  it("stays quiet during the configured night window and still records the anomaly", () => {
+    const config = defaultNotificationCenterConfig(ORG);
+    config.quietHours = { enabled: true, startMinutes: 22 * 60, endMinutes: 6 * 60 };
+    expect(isQuietHour(23 * 60, config.quietHours)).toBe(true);
+    expect(isQuietHour(10 * 60, config.quietHours)).toBe(false);
+    const decision = decideNotification({
+      config,
+      employee: employee(),
+      category: "missing_exit",
+      elapsedMinutes: 5,
+      alreadySent: false,
+      responseReceived: false,
+      approvedAbsence: false,
+      realPunchPresent: false,
+      punchRequiredBySchedule: true,
+      employeeSmsSentToday: 0,
+      directionSmsSentToday: 0,
+      directionRecipientCount: 1,
+      nowMinutes: 23 * 60,
+    });
+    expect(decision.sendEmployeeSms).toBe(false);
+    expect(decision.sendDirectionSms).toBe(false);
+    expect(decision.recordAnomaly).toBe(true);
+    expect(decision.reason).toBe("quiet_hours");
+  });
+
+  it("follows no reply, a late reply, still working, and a punch between reminders", () => {
+    const config = defaultNotificationCenterConfig(ORG);
+    config.categories.missing_exit.directionChannel = "sms_immediate";
+    config.recipients = [
+      {
+        id: "one",
+        name: "Un",
+        organizationId: ORG,
+        employeeId: 4,
+        categories: ["missing_exit"],
+        channel: "sms_immediate",
+        employeeIds: [21],
+        teams: [],
+        departments: [],
+        backupRecipientId: null,
+        canApprove: false,
+      },
+    ];
+    const base = {
+      config,
+      employee: employee(),
+      category: "missing_exit" as const,
+      scheduledLabel: "15:30",
+      forgotten: true,
+    };
+    const silent = simulateNotificationScenario({ ...base, responseAtMinute: null });
+    expect(silent.sendsRealSms).toBe(false);
+    expect(silent.steps.some((step) => step.employeeSms)).toBe(true);
+    expect(silent.steps.some((step) => step.directionSms)).toBe(true);
+    expect(silent.steps.every((step) => !step.stops)).toBe(true);
+
+    const late = simulateNotificationScenario({ ...base, responseAtMinute: 20 });
+    expect(late.steps.find((step) => step.atMinuteOffset === 5)?.employeeSms).toBe(true);
+    expect(late.steps.find((step) => step.atMinuteOffset === 15)?.directionSms).toBe(true);
+    expect(late.steps.find((step) => step.atMinuteOffset === 20)?.stops).toBe(true);
+    expect(late.steps.find((step) => step.atMinuteOffset === 20)?.directionSms).toBe(false);
+
+    const still = simulateNotificationScenario({ ...base, responseAtMinute: 8 });
+    expect(still.steps.find((step) => step.atMinuteOffset === 5)?.stops).toBe(false);
+    expect(still.steps.find((step) => step.atMinuteOffset === 15)?.employeeSms).toBe(false);
+    expect(still.steps.find((step) => step.atMinuteOffset === 15)?.directionSms).toBe(false);
+    expect(still.steps.find((step) => step.atMinuteOffset === 15)?.stops).toBe(true);
+
+    const punched = simulateNotificationScenario({ ...base, responseAtMinute: null, punchAtMinute: 12 });
+    expect(punched.steps.find((step) => step.atMinuteOffset === 5)?.employeeSms).toBe(true);
+    expect(punched.steps.find((step) => step.atMinuteOffset === 12)?.employeeSms).toBe(false);
+    expect(punched.steps.find((step) => step.atMinuteOffset === 15)?.employeeSms).toBe(false);
+    expect(punched.steps.find((step) => step.atMinuteOffset === 15)?.directionSms).toBe(false);
+  });
+
+  it("accepts a past clock declaration and refuses a time that is not a clock", () => {
+    expect(validateDeclaredClockTime("7:45").ok).toBe(true);
+    expect(validateDeclaredClockTime("7:45")).toEqual({ ok: true, time: "07:45" });
+    expect(validateDeclaredClockTime("25:00").ok).toBe(false);
+    expect(validateDeclaredClockTime("").ok).toBe(false);
+  });
+
+  it("reads an expired or used link without treating it as ready", () => {
+    const now = Date.parse("2026-12-09T22:00:00.000Z");
+    expect(
+      classifySmsLinkState({
+        usedAt: null,
+        expiresAt: "2026-12-09T21:00:00.000Z",
+        now,
+      })
+    ).toBe("expired");
+    expect(
+      classifySmsLinkState({
+        usedAt: "2026-12-09T20:00:00.000Z",
+        expiresAt: "2026-12-09T23:00:00.000Z",
+        now,
+      })
+    ).toBe("used");
+    expect(
+      classifySmsLinkState({
+        usedAt: null,
+        expiresAt: "2026-12-09T23:00:00.000Z",
+        now,
+      })
+    ).toBe("ready");
+  });
+
+  it("allows only the named manager to answer a direction link", () => {
+    expect(directionActorMayAnswer({ actorEmployeeId: 4, recipientEmployeeId: 4 })).toBe(true);
+    expect(directionActorMayAnswer({ actorEmployeeId: 8, recipientEmployeeId: 4 })).toBe(false);
+    expect(directionActorMayAnswer({ actorEmployeeId: null, recipientEmployeeId: 4 })).toBe(false);
+  });
+
+  it("labels provider acceptance separately from confirmed delivery", () => {
+    expect(smsDeliveryStatusLabel("accepted")).toContain("livraison non confirmée");
+    expect(smsDeliveryStatusLabel("delivered")).toBe("Livré");
   });
 });

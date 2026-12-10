@@ -207,7 +207,7 @@ export async function listNotificationEmployees(
       employeeId: row.id,
       fullName: row.nom ?? "Employé",
       team,
-      department: team,
+      department: null,
       active: row.actif !== false,
       hasFixedEnd: Boolean(row.schedule_active !== false && row.schedule_end),
     };

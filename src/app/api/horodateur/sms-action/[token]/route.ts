@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hororaPortalRoleAllows } from "@/app/lib/auth/horora-role-model.shared";
 import { INTERACTIVE_CHOICES, type InteractiveChoice } from "@/app/lib/horodateur-premium-2027/interactive-choices.shared";
+import { loadNotificationCenter } from "@/app/lib/horodateur-premium-2027/notification-center.server";
+import { directionActorMayAnswer } from "@/app/lib/horodateur-premium-2027/notification-policy.shared";
 import { consumeSmsAction, readSmsAction } from "@/app/lib/horodateur-premium-2027/sms-action.server";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 
@@ -70,6 +72,28 @@ export async function POST(req: NextRequest, context: RouteContext) {
       { error: "Recevoir une alerte ne donne pas le droit de la traiter." },
       { status: 403 }
     );
+  } else {
+    const supabase = createAdminSupabaseClient();
+    const { data } = await supabase
+      .from("chauffeurs")
+      .select("id")
+      .eq("auth_user_id", user.id)
+      .eq("organization_id", organizationId)
+      .eq("actif", true)
+      .maybeSingle();
+    const loaded = await loadNotificationCenter(organizationId);
+    const recipient = loaded.config.recipients.find((item) => item.id === view.recipientRef);
+    if (
+      !directionActorMayAnswer({
+        actorEmployeeId: data?.id ?? null,
+        recipientEmployeeId: recipient?.employeeId ?? null,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Ce lien est destiné à un autre responsable." },
+        { status: 403 }
+      );
+    }
   }
 
   const result = await consumeSmsAction({
