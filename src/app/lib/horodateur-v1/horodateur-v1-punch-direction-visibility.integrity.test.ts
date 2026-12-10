@@ -266,14 +266,10 @@ describe("HORORA punch visibility + alert dedup", () => {
     const registre = read(
       "src/app/direction/horodateur/registre/DirectionHorodateurRegistreClient.tsx"
     );
-    expect(live).toContain("Employés actuellement au travail");
+    expect(live).toContain("En service");
     expect(live).toContain("Recherche employé");
-    expect(live.indexOf("Employés actuellement au travail")).toBeLessThan(
-      live.indexOf("Punch manuel avancé")
-    );
-    expect(live.indexOf("Employés actuellement au travail")).toBeLessThan(
-      live.indexOf("Exceptions à approuver")
-    );
+    expect(live.indexOf("En service")).toBeLessThan(live.indexOf("Punch manuel avancé"));
+    expect(live.indexOf("En service")).toBeLessThan(live.indexOf("Exceptions à approuver"));
     expect(live).toContain("fetchHororaNexusSession");
     expect(live).not.toContain("supabase.auth.getSession");
     expect(liveRoute).toContain("lastSyncedAt");

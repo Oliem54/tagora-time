@@ -51,7 +51,7 @@ async function loadTarget(membershipId: string, organizationId: string) {
     .eq("organization_id", organizationId)
     .maybeSingle();
   if (membershipQuery.error || !membershipQuery.data) {
-    return { error: result({ ok: false, writes: 0, code: "membership_not_found", message: "Appartenance introuvable dans cette organisation.", status: 404 }) };
+    return { ok: false as const, failure: result({ ok: false, writes: 0, code: "membership_not_found", message: "Appartenance introuvable dans cette organisation.", status: 404 }) };
   }
   const membership = membershipQuery.data as MembershipRow;
   const fichesQuery = await admin
@@ -60,15 +60,15 @@ async function loadTarget(membershipId: string, organizationId: string) {
     .eq("auth_user_id", membership.user_id)
     .eq("organization_id", organizationId);
   if (fichesQuery.error) {
-    return { error: result({ ok: false, writes: 0, code: "fiche_lookup_failed", message: "La fiche employé n'a pas pu être lue.", status: 503 }) };
+    return { ok: false as const, failure: result({ ok: false, writes: 0, code: "fiche_lookup_failed", message: "La fiche employé n'a pas pu être lue.", status: 503 }) };
   }
   const fiches = (fichesQuery.data ?? []) as FicheRow[];
   const active = fiches.filter((row) => row.actif);
   const fiche = active.length === 1 ? active[0] : fiches.length === 1 ? fiches[0] : null;
   if (active.length > 1) {
-    return { error: result({ ok: false, writes: 0, code: "fiche_ambiguous", message: "Plusieurs fiches actives sont liées à ce compte. Aucune autorisation n'est écrite.", status: 409 }) };
+    return { ok: false as const, failure: result({ ok: false, writes: 0, code: "fiche_ambiguous", message: "Plusieurs fiches actives sont liées à ce compte. Aucune autorisation n'est écrite.", status: 409 }) };
   }
-  return { admin, membership, fiche };
+  return { ok: true as const, admin, membership, fiche };
 }
 
 export async function readPersonalPunchAuthorization(input: {
@@ -88,7 +88,7 @@ export async function readPersonalPunchAuthorization(input: {
       grantStatus: "table_absent",
     });
   }
-  if ("error" in loaded) return loaded.error;
+  if (!loaded.ok) return loaded.failure;
   const portalRole = mapOrganizationMembershipRoleToAppRole(loaded.membership.role);
   if (portalRole === "employe") {
     return result({
@@ -164,7 +164,7 @@ export async function changePersonalPunchAuthorization(input: {
       status: 503,
     });
   }
-  if ("error" in loaded) return loaded.error;
+  if (!loaded.ok) return loaded.failure;
   const portalRole = mapOrganizationMembershipRoleToAppRole(loaded.membership.role);
   const decision = decidePersonalPunchAuthorizationChange(
     {
