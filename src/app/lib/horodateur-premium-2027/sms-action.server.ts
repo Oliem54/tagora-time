@@ -2,6 +2,11 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 
+import { parseAutoMissingExpectedPunchMarker } from "@/app/lib/horodateur-expected-punch-missing.shared";
+import {
+  listExceptionsForEmployeeWorkDate,
+  updateExceptionEscalationFields,
+} from "@/app/lib/horodateur-v1/repository";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 import {
   choiceStopsReminders,
@@ -177,10 +182,53 @@ export async function consumeSmsAction(options: {
     })
     .eq("token_hash", hashSmsActionToken(options.rawToken))
     .is("used_at", null)
-    .select("id")
+    .select("id, employee_id, work_date, event_type, scheduled_label")
     .maybeSingle();
   if (error || !data) {
     return { ok: false, status: 409, message: "Cette réponse a déjà été enregistrée." };
   }
+  await attachDeclarationToExistingException({
+    employeeId: data.employee_id,
+    workDate: data.work_date,
+    eventType: data.event_type,
+    scheduledLabel: data.scheduled_label,
+    choice: options.choice,
+    declaredTime: options.declaredTime,
+  });
   return { ok: true, effect: selected.effect };
+}
+
+async function attachDeclarationToExistingException(options: {
+  employeeId: number;
+  workDate: string;
+  eventType: string;
+  scheduledLabel: string;
+  choice: InteractiveChoice;
+  declaredTime: string | null;
+}) {
+  try {
+    const exceptions = await listExceptionsForEmployeeWorkDate({
+      employeeId: options.employeeId,
+      workDate: options.workDate,
+      statuses: ["en_attente"],
+    });
+    const match = exceptions.find((item) => {
+      const marker = parseAutoMissingExpectedPunchMarker(item.details);
+      return marker?.eventType === options.eventType;
+    });
+    if (!match) return;
+    const when = options.declaredTime ?? options.scheduledLabel;
+    const line = `Déclaration ${options.choice} pour ${when}. Soumise ${new Date().toISOString()}. Distincte d'un pointage physique. Non approuvée.`;
+    const details = [match.details, line].filter(Boolean).join("\n");
+    await updateExceptionEscalationFields({
+      exceptionId: match.id,
+      details,
+    });
+  } catch (error) {
+    console.error("[horodateur-sms-action] declaration_not_attached", {
+      employeeId: options.employeeId,
+      eventType: options.eventType,
+      message: error instanceof Error ? error.message : "unknown",
+    });
+  }
 }
