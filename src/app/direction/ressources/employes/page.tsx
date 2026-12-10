@@ -37,11 +37,13 @@ export default function Page() {
   const [actionId, setActionId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error" | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
   const [search, setSearch] = useState("");
 
   const fetchEmployes = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
     setMessage("");
     setMessageType(null);
 
@@ -82,7 +84,7 @@ export default function Page() {
         }
         setMessage(err);
         setMessageType("error");
-        setEmployes([]);
+        setLoadFailed(true);
         return;
       }
 
@@ -95,7 +97,7 @@ export default function Page() {
           : "Impossible de joindre le serveur. Vérifiez la connexion et que `npm run dev` est actif."
       );
       setMessageType("error");
-      setEmployes([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -147,6 +149,10 @@ export default function Page() {
   }
 
   function handleReactivate(id: number) {
+    const ok = window.confirm(
+      "Réactiver cette fiche ? L'accès au portail redevient possible seulement si le compte lié est déjà autorisé."
+    );
+    if (!ok) return;
     void callActivation(id, "activate");
   }
 
@@ -220,8 +226,8 @@ export default function Page() {
     <main className="tagora-app-shell employes-ressources-page">
       <div className="tagora-app-content ui-stack-lg" style={{ maxWidth: 1280 }}>
         <HeaderTagora
-          title="Gestion des comptes employés"
-          subtitle="Gérez les fiches employés, les accès portail, les statuts actifs ou archivés et les liaisons avec les demandes de comptes."
+          title="Employés"
+          subtitle="La fiche, l'entreprise, l'état d'accès et la prochaine action. L'identité de connexion reste dans Nexus."
           actions={
             <div className="tagora-actions">
               <Link href="/direction/ressources/employes/nouveau" className="tagora-dark-action">
@@ -295,6 +301,12 @@ export default function Page() {
                 Chargement…
               </p>
             </div>
+          ) : loadFailed ? (
+            <div className="tagora-panel-muted">
+              <p className="tagora-note" style={{ margin: 0 }}>
+                La liste n&apos;a pas pu être chargée. Un tableau vide ne signifie pas qu&apos;il n&apos;y a aucun employé.
+              </p>
+            </div>
           ) : displayedEmployes.length === 0 ? (
             <div className="tagora-panel-muted">
               <p className="tagora-note" style={{ margin: 0 }}>
@@ -304,28 +316,24 @@ export default function Page() {
           ) : (
             <DataTable
               columns={[
-                { key: "id", label: "ID" },
-                { key: "nom", label: "Nom" },
+                { key: "nom", label: "Employé" },
+                { key: "compagnie", label: "Entreprise" },
                 { key: "fonction", label: "Fonction" },
-                { key: "courriel", label: "Courriel" },
-                { key: "telephone", label: "Téléphone" },
-                { key: "compagnie", label: "Compagnie" },
-                { key: "statut", label: "Statut" },
-                { key: "actions", label: "Actions" },
+                { key: "courriel", label: "Compte lié" },
+                { key: "statut", label: "Accès" },
+                { key: "actions", label: "Prochaine action" },
               ]}
             >
               {displayedEmployes.map((item) => (
                 <DataTableRow key={item.id}>
-                  <DataTableCell>#{item.id}</DataTableCell>
                   <DataTableCell>{item.nom || "—"}</DataTableCell>
-                  <DataTableCell>
-                    {formatFonctionsLabels(item.fonctions ?? null, item.fonction_autre ?? null)}
-                  </DataTableCell>
-                  <DataTableCell>{item.courriel || "—"}</DataTableCell>
-                  <DataTableCell>{item.telephone || "—"}</DataTableCell>
                   <DataTableCell>
                     {item.primary_company ? getCompanyLabel(item.primary_company) : "—"}
                   </DataTableCell>
+                  <DataTableCell>
+                    {formatFonctionsLabels(item.fonctions ?? null, item.fonction_autre ?? null)}
+                  </DataTableCell>
+                  <DataTableCell>{item.courriel || "Aucun compte lié"}</DataTableCell>
                   <DataTableCell>
                     <div className="employes-statut-stack">
                       <StatusBadge
@@ -341,7 +349,7 @@ export default function Page() {
                         href={`/direction/ressources/employes/${item.id}`}
                         className="tagora-dark-outline-action employes-action-btn"
                       >
-                        Modifier profil
+                        Ouvrir la fiche
                       </Link>
                       {isActiveRow(item) ? (
                         <button

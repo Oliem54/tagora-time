@@ -5407,9 +5407,17 @@ select {
     width: min(100%, 260px);
   }
 
+  .ui-page-header-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
   .ui-user-identity-badge {
     min-height: 36px;
-    max-width: min(100%, 220px);
+    max-width: 100%;
+    width: fit-content;
     padding: 0 10px;
   }
 

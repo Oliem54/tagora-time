@@ -10,14 +10,14 @@ import SecondaryButton from "@/app/components/ui/SecondaryButton";
 import SectionCard from "@/app/components/ui/SectionCard";
 import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 import {
   EFFECTIFS_SCHEDULE_REQUEST_TYPES,
   scheduleRequestStatusLabel,
   scheduleRequestTypeLabel,
+  type EffectifsScheduleRequest,
   type EffectifsScheduleRequestType,
 } from "@/app/lib/effectifs-schedule-request.shared";
-import type { DirectionEffectifsPayload } from "@/app/lib/effectifs-payload.shared";
-import { supabase } from "@/app/lib/supabase/client";
 
 type DemandesFormState = {
   request_type: EffectifsScheduleRequestType;
@@ -223,7 +223,10 @@ function normalizeScheduleRequestPayload(form: DemandesFormState): {
 export default function EmployeEffectifsDemandesPage() {
   const router = useRouter();
   const { user, loading: accessLoading } = useCurrentAccess();
-  const [payload, setPayload] = useState<DirectionEffectifsPayload | null>(null);
+  const [requests, setRequests] = useState<EffectifsScheduleRequest[]>([]);
+  const [linked, setLinked] = useState(true);
+  const [canRequest, setCanRequest] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error" | null>(null);
@@ -241,27 +244,42 @@ export default function EmployeEffectifsDemandesPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const token = session?.access_token;
-    if (!token) {
-      setPayload(null);
+    setLoadError("");
+    try {
+      const res = await fetch(
+        "/api/employe/effectifs/demandes",
+        hororaNexusSessionRequestInit()
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        requests?: EffectifsScheduleRequest[];
+      };
+      if (
+        res.status === 403 &&
+        typeof data.error === "string" &&
+        data.error.toLowerCase().includes("non li")
+      ) {
+        setLinked(false);
+        setCanRequest(false);
+        setRequests([]);
+        return;
+      }
+      if (!res.ok) {
+        setCanRequest(false);
+        setLoadError(
+          typeof data.error === "string" ? data.error : "Les demandes n'ont pas pu être chargées."
+        );
+        return;
+      }
+      setLinked(true);
+      setCanRequest(true);
+      setRequests(Array.isArray(data.requests) ? data.requests : []);
+    } catch {
+      setCanRequest(false);
+      setLoadError("Les demandes n'ont pas pu être chargées.");
+    } finally {
       setLoading(false);
-      return;
     }
-    const res = await fetch("/api/direction/effectifs", {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      setPayload(null);
-      setLoading(false);
-      return;
-    }
-    const data = (await res.json()) as DirectionEffectifsPayload;
-    setPayload(data);
-    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -275,20 +293,9 @@ export default function EmployeEffectifsDemandesPage() {
     }
   }, [accessLoading, user, router]);
 
-  async function authJsonHeaders(): Promise<HeadersInit> {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const token = session?.access_token ?? "";
-    return {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    };
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!payload?.meta.linkedChauffeurId) {
+    if (!linked) {
       setMessage("Profil non lié. Contactez la direction.");
       setMessageType("error");
       return;
@@ -313,11 +320,14 @@ export default function EmployeEffectifsDemandesPage() {
         return;
       }
 
-      const res = await fetch("/api/employe/effectifs/schedule-requests", {
-        method: "POST",
-        headers: await authJsonHeaders(),
-        body: JSON.stringify(requestBody),
-      });
+      const res = await fetch(
+        "/api/employe/effectifs/schedule-requests",
+        hororaNexusSessionRequestInit({
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(requestBody),
+        })
+      );
       const resBody = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) {
         setMessage(resBody?.error ?? "Erreur envoi.");
@@ -336,6 +346,9 @@ export default function EmployeEffectifsDemandesPage() {
         requested_end_date: "",
       }));
       await load();
+    } catch {
+      setMessage("Les demandes n'ont pas pu être envoyées.");
+      setMessageType("error");
     } finally {
       setSaving(false);
     }
@@ -345,11 +358,9 @@ export default function EmployeEffectifsDemandesPage() {
     return <TagoraLoadingScreen isLoading message="Chargement…" fullScreen />;
   }
 
-  if (!user || !payload) {
+  if (!user) {
     return null;
   }
-
-  const mine = payload.scheduleRequests;
 
   const rt = form.request_type;
   const showSingleDate = rt !== "vacation";
@@ -401,17 +412,29 @@ export default function EmployeEffectifsDemandesPage() {
 
         <AppCard className="rounded-2xl ui-stack-sm" tone="muted">
           <p style={{ margin: 0, fontSize: "0.9rem", color: "#334155", lineHeight: 1.55 }}>
-            <strong>Rappel :</strong> {payload.meta.plannedTimeReferenceNote}
+            <strong>Rappel :</strong>
+            {" "}
+            le calendrier des effectifs est l&apos;horaire prévu. L&apos;horodateur est le temps réel.
+            Le registre compare le prévu et le réel.
           </p>
         </AppCard>
 
-        {!payload.meta.linkedChauffeurId ? (
+        {loadError ? (
+          <SectionCard title="Demandes indisponibles" subtitle="La liste n'a pas été remplacée par une absence de demande.">
+            <p style={{ margin: 0, color: "#64748b" }}>{loadError}</p>
+            <SecondaryButton type="button" onClick={() => void load()}>
+              Réessayer
+            </SecondaryButton>
+          </SectionCard>
+        ) : null}
+
+        {!linked ? (
           <SectionCard title="Lien employé" subtitle="Votre compte n’est pas relié à une fiche chauffeur.">
             <p style={{ margin: 0, color: "#64748b" }}>
               Contactez la direction pour activer les demandes d’horaire.
             </p>
           </SectionCard>
-        ) : (
+        ) : canRequest ? (
           <SectionCard
             title="Nouvelle demande"
             subtitle="Congé, vacances, retard, départ plus tôt, absence partielle, changement d’horaire, télétravail ou autre exception."
@@ -459,7 +482,7 @@ export default function EmployeEffectifsDemandesPage() {
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
                     gap: 12,
                   }}
                 >
@@ -550,18 +573,20 @@ export default function EmployeEffectifsDemandesPage() {
                 />
               </label>
               <PrimaryButton type="submit" disabled={saving}>
-                Soumettre
+                {saving ? "Envoi…" : "Envoyer la demande"}
               </PrimaryButton>
             </form>
           </SectionCard>
-        )}
+        ) : null}
 
         <SectionCard title="Mes demandes" subtitle="Statut et historique récent.">
-          {mine.length === 0 ? (
-            <p style={{ margin: 0, color: "#64748b" }}>Aucune demande.</p>
+          {loadError ? (
+            <p style={{ margin: 0, color: "#64748b" }}>L&apos;historique s&apos;affichera après un chargement réussi.</p>
+          ) : requests.length === 0 ? (
+            <p style={{ margin: 0, color: "#64748b" }}>Aucune demande enregistrée.</p>
           ) : (
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: "0.9rem" }}>
-              {mine.map((r) => (
+              {requests.map((r) => (
                 <li key={r.id} style={{ marginBottom: 8 }}>
                   <strong>
                     {r.requestedDate ??

@@ -12,6 +12,15 @@ import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 
 type AdminClient = ReturnType<typeof createAdminSupabaseClient>;
 
+export function isDuplicateSaleReferenceError(error: { code?: string; message?: string } | null) {
+  const message = (error?.message ?? "").toLowerCase();
+  return (
+    error?.code === "23505" ||
+    message.includes("idx_commission_sale_lines_sale_reference") ||
+    message.includes("duplicate key")
+  );
+}
+
 export function isMissingSaleLedgerError(error: { code?: string; message?: string } | null) {
   const message = error?.message ?? "";
   return (
@@ -302,6 +311,13 @@ export async function insertSaleLines(input: {
   );
 
   if (insertRes.error) {
+    if (isDuplicateSaleReferenceError(insertRes.error)) {
+      return {
+        ok: false as const,
+        error: "Une référence de vente identique vient d'être enregistrée pour cet objectif.",
+        status: 409 as const,
+      };
+    }
     if (isMissingSaleLedgerError(insertRes.error)) {
       return {
         ok: false as const,

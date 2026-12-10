@@ -11,10 +11,6 @@ type Props = {
 };
 
 export default function EmployeMonHorairePanel({ data }: Props) {
-  const workDaysThisWeek = data.weekGrid.filter(
-    (d) => d.statusKey === "work" || d.statusKey === "modified"
-  ).length;
-
   return (
     <div className="ui-stack-lg" style={{ display: "grid", gap: 24 }}>
       {data.longLeave ? (
@@ -77,20 +73,6 @@ export default function EmployeMonHorairePanel({ data }: Props) {
           tone="slate"
         />
         <QuickCard
-          title="Cette semaine"
-          body={`${workDaysThisWeek} jour${workDaysThisWeek > 1 ? "s" : ""} planifié${workDaysThisWeek > 1 ? "s" : ""}`}
-          tone="emerald"
-        />
-        <QuickCard
-          title="Prochain quart"
-          body={
-            data.nextShift
-              ? `${data.nextShift.weekdayLabel} · ${data.nextShift.startLocal} – ${data.nextShift.endLocal}`
-              : "Aucun quart prévu"
-          }
-          tone="blue"
-        />
-        <QuickCard
           title="Demandes en attente"
           body={
             data.pendingCount > 0
@@ -137,7 +119,7 @@ export default function EmployeMonHorairePanel({ data }: Props) {
                   <div style={{ fontWeight: 800, color: "#0f172a" }}>
                     {d.weekdayLabel}{" "}
                     <span className="ui-text-muted" style={{ fontWeight: 600 }}>
-                      {d.date}
+                      {formatFrDate(d.date)}
                     </span>
                   </div>
                   <div style={{ marginTop: 6, fontSize: "0.95rem", color: "#334155" }}>

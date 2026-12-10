@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
 import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
@@ -126,6 +127,9 @@ export default function EmployeEffectifsShell() {
           {tabBtn("mon_horaire", "Mon horaire")}
           {tabBtn("equipe", "Mon équipe")}
           {tabBtn("couverture", "Couverture globale")}
+          <Link href="/employe/effectifs/demandes" className="tagora-dark-outline-action">
+            Congés et absences
+          </Link>
         </div>
 
         {tab === "couverture" ? (
@@ -143,7 +147,12 @@ export default function EmployeEffectifsShell() {
         ) : loading ? (
           <TagoraLoadingScreen isLoading message="Chargement de votre horaire…" fullScreen={false} />
         ) : loadError ? (
-          <p style={{ color: "#b91c1c", marginTop: 20 }}>{loadError}</p>
+          <div style={{ marginTop: 20 }}>
+            <p style={{ color: "#b91c1c" }}>{loadError}</p>
+            <button type="button" className="tagora-dark-outline-action" onClick={() => void loadMonHoraire()}>
+              Réessayer
+            </button>
+          </div>
         ) : payload ? (
           <div style={{ marginTop: 20 }}>
             {tab === "mon_horaire" ? <EmployeMonHorairePanel data={payload} /> : null}

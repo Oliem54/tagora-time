@@ -14,5 +14,7 @@ describe("commission sale lines migration", () => {
     expect(sql).not.toContain("delete from");
     expect(sql).not.toContain("drop table");
     expect(sql).not.toContain("truncate");
+    expect(sql).toContain("idx_commission_sale_lines_sale_reference");
+    expect(sql).toContain("unique index");
   });
 });
