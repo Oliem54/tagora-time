@@ -1300,6 +1300,15 @@ export default function AlertCenterDirectionClient() {
               >
                 {bulkBusy === "mark_all_open_handled" ? "…" : "Tout marquer traité"}
               </button>
+            </div>
+            <details style={{ marginTop: 16 }}>
+              <summary style={{ cursor: "pointer", fontWeight: 650, color: "#334155" }}>
+                Diagnostic des envois
+              </summary>
+              <p style={{ margin: "10px 0 0", fontSize: 13, color: "#475569", maxWidth: 560 }}>
+                Ces actions rangent des alertes techniques. Elles ne traitent pas le travail du jour.
+              </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 12 }}>
               <button
                 type="button"
                 className="ui-button ui-button-secondary"
@@ -1307,7 +1316,7 @@ export default function AlertCenterDirectionClient() {
                 disabled={bulkBusy !== null}
                 onClick={() => void runBulkAction("archive_resend_403_notification_failures")}
               >
-                {bulkBusy === "archive_resend_403_notification_failures" ? "…" : "Archiver Resend 403"}
+                {bulkBusy === "archive_resend_403_notification_failures" ? "…" : "Archiver les échecs de courriel"}
               </button>
               <button
                 type="button"
@@ -1316,16 +1325,8 @@ export default function AlertCenterDirectionClient() {
                 disabled={bulkBusy !== null}
                 onClick={() => void runBulkAction("archive_old_mfa_system_noise")}
               >
-                {bulkBusy === "archive_old_mfa_system_noise" ? "…" : "Archiver bruit MFA"}
+                {bulkBusy === "archive_old_mfa_system_noise" ? "…" : "Archiver les alertes de vérification"}
               </button>
-            </div>
-            <div
-              style={{
-                marginTop: 16,
-                paddingTop: 16,
-                borderTop: "1px dashed #cbd5e1",
-              }}
-            >
               <button
                 type="button"
                 disabled={bulkBusy !== null}
@@ -1342,13 +1343,10 @@ export default function AlertCenterDirectionClient() {
                   opacity: bulkBusy ? 0.6 : 1,
                 }}
               >
-                {bulkBusy === "cleanup_test_alerts" ? "…" : "Nettoyer les alertes de test"}
+                {bulkBusy === "cleanup_test_alerts" ? "…" : "Retirer les alertes de test"}
               </button>
-              <p style={{ margin: "10px 0 0", fontSize: 12, color: "#78716c", maxWidth: 520 }}>
-                Regroupe l’archivage des erreurs Resend 403 connues et du bruit MFA ancien. Action à
-                utiliser avec discernement.
-              </p>
-            </div>
+              </div>
+            </details>
           </AppCard>
 
           {journalLoading ? (

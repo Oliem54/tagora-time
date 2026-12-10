@@ -7391,6 +7391,10 @@ select {
   flex: 1;
 }
 
+.time-public-shell--wide .time-public-shell-inner {
+  max-width: 64rem;
+}
+
 .time-public-shell-header {
   margin-bottom: 24px;
 }
@@ -7650,6 +7654,10 @@ select {
 
   .time-public-shell-inner {
     max-width: 32rem;
+  }
+
+  .time-public-shell--wide .time-public-shell-inner {
+    max-width: 72rem;
   }
 
   .time-public-hub-actions {

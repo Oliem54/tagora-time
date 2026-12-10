@@ -2,7 +2,8 @@ import "server-only";
 
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 import {
-  classifySmsDelivery,
+  presentNotificationHistory,
+  type NotificationHistoryView,
   defaultNotificationCenterConfig,
   sanitizeNotificationConfig,
   type NotificationCenterConfig,
@@ -135,17 +136,7 @@ export async function restoreNotificationConfig(options: {
   });
 }
 
-export type NotificationHistoryRow = {
-  id: string;
-  employeeName: string;
-  eventType: string;
-  channel: "SMS";
-  scheduledAt: string | null;
-  triggeredAt: string | null;
-  status: ReturnType<typeof classifySmsDelivery>;
-  providerSid: string | null;
-  deliveryStatus: string | null;
-};
+export type NotificationHistoryRow = NotificationHistoryView;
 
 export async function listNotificationHistory(organizationId: string): Promise<NotificationHistoryRow[]> {
   const supabase = createAdminSupabaseClient();
@@ -164,7 +155,7 @@ export async function listNotificationHistory(organizationId: string): Promise<N
   const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   const { data, error } = await supabase
     .from("sms_alerts_log")
-    .select("id, chauffeur_id, alert_type, status, sent_at, created_at, metadata")
+    .select("id, chauffeur_id, alert_type, status, sent_at, created_at, metadata, related_table, related_id")
     .in("chauffeur_id", ids)
     .gte("created_at", since)
     .order("created_at", { ascending: false })
@@ -172,23 +163,22 @@ export async function listNotificationHistory(organizationId: string): Promise<N
   if (error) throw error;
   return (data ?? []).map((row) => {
     const metadata = (row.metadata ?? {}) as Record<string, unknown>;
-    const delivery =
-      typeof metadata.delivery_status === "string" ? metadata.delivery_status : null;
-    return {
+    const employeeName = names.get(row.chauffeur_id) ?? "Employé";
+    const recipientId = metadata.recipient_employee_id;
+    const recipientName =
+      typeof recipientId === "number" ? names.get(recipientId) ?? null : null;
+    return presentNotificationHistory({
       id: String(row.id),
-      employeeName: names.get(row.chauffeur_id) ?? "Employé",
+      employeeName,
       eventType: String(row.alert_type ?? ""),
-      channel: "SMS" as const,
-      scheduledAt: typeof metadata.scheduled_at === "string" ? metadata.scheduled_at : null,
-      triggeredAt: row.sent_at ?? row.created_at ?? null,
-      status: classifySmsDelivery({
-        status: row.status,
-        skipped: metadata.sms_skipped === true,
-        deliveryStatus: delivery,
-      }),
-      providerSid: typeof metadata.provider_sid === "string" ? metadata.provider_sid : null,
-      deliveryStatus: delivery,
-    };
+      status: row.status,
+      sentAt: row.sent_at,
+      createdAt: row.created_at,
+      relatedTable: row.related_table,
+      relatedId: row.related_id,
+      metadata,
+      recipientName,
+    });
   });
 }
 

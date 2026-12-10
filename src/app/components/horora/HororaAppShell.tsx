@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Menu, X } from "lucide-react";
 import UserIdentityBadge from "@/app/components/ui/UserIdentityBadge";
 import HororaAppNav from "@/app/components/horora/HororaAppNav";
@@ -22,7 +22,7 @@ import {
 import { cn } from "@/app/components/ui/cn";
 
 const PAGE_CRUMB: Partial<Record<HororaNavId, string>> = {
-  dashboard: "Tableau de bord",
+  dashboard: "Aujourd'hui",
   punch: "Pointage",
   profil: "Profil",
   live: "Horodateur live",
@@ -33,7 +33,7 @@ const PAGE_CRUMB: Partial<Record<HororaNavId, string>> = {
   comptes: "Comptes",
   employes: "Employés",
   utilisateurs: "Utilisateurs",
-  notifications: "Notifications & SMS",
+  notifications: "Notifications et SMS",
 };
 
 type HororaAppShellProps = {
@@ -67,6 +67,9 @@ export default function HororaAppShell({
 }: HororaAppShellProps) {
   const { user, role, companyAccess, displayName } = useCurrentAccess();
   const [navOpen, setNavOpen] = useState(false);
+  const [narrowNav, setNarrowNav] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
   const heading = title ?? PAGE_CRUMB[active] ?? "HORORA";
   const crumb = title ?? PAGE_CRUMB[active] ?? heading;
   const workspaceLabel = hororaWorkspaceLabel(workspace);
@@ -89,12 +92,30 @@ export default function HororaAppShell({
   const identityValue = displayName || user?.email || "";
 
   useEffect(() => {
+    const media = window.matchMedia("(max-width: 1199px)");
+    const apply = () => setNarrowNav(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+
+  function closeNav(restoreFocus: boolean) {
+    setNavOpen(false);
+    if (restoreFocus) menuButtonRef.current?.focus();
+  }
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setNavOpen(false);
+      if (event.key === "Escape" && navOpen) closeNav(true);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [navOpen]);
+
+  useEffect(() => {
+    if (!navOpen || !narrowNav) return;
+    sidebarRef.current?.querySelector<HTMLElement>("a, button")?.focus();
+  }, [navOpen, narrowNav]);
 
   useEffect(() => {
     setNavOpen(false);
@@ -117,14 +138,17 @@ export default function HororaAppShell({
           type="button"
           className="horora-direction-shell-scrim"
           aria-label="Fermer le menu"
-          onClick={() => setNavOpen(false)}
+          onClick={() => closeNav(true)}
         />
       ) : null}
 
       <aside
+        ref={sidebarRef}
         id="horora-direction-sidebar-nav"
         className={cn("horora-direction-sidebar", navOpen && "is-open")}
         aria-label="Navigation HORORA"
+        aria-hidden={narrowNav && !navOpen}
+        inert={narrowNav && !navOpen}
       >
         <div
           className="horora-direction-sidebar-brand"
@@ -144,7 +168,7 @@ export default function HororaAppShell({
           workspace={workspace}
           active={active}
           variant="sidebar"
-          onNavigate={() => setNavOpen(false)}
+          onNavigate={() => closeNav(true)}
         />
       </aside>
 
@@ -152,10 +176,14 @@ export default function HororaAppShell({
         <header className="horora-direction-topbar">
           <button
             type="button"
+            ref={menuButtonRef}
             className="horora-direction-menu-toggle"
             aria-expanded={navOpen}
             aria-controls="horora-direction-sidebar-nav"
-            onClick={() => setNavOpen((open) => !open)}
+            onClick={() => {
+              if (navOpen) closeNav(false);
+              else setNavOpen(true);
+            }}
           >
             {navOpen ? <X size={18} aria-hidden /> : <Menu size={18} aria-hidden />}
             <span>{navOpen ? "Fermer" : "Menu"}</span>

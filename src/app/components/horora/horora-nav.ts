@@ -28,39 +28,42 @@ export type HororaNavId =
   | "utilisateurs"
   | "notifications";
 
+export type HororaNavGroup = "Aujourd'hui" | "Équipe et temps" | "Rémunération" | "Réglages";
+
 export type HororaNavItem = {
   id: HororaNavId;
   href: string;
   label: string;
   icon: LucideIcon;
+  group: HororaNavGroup;
 };
 
 const EMPLOYEE_NAV: HororaNavItem[] = [
-  { id: "dashboard", href: "/employe/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-  { id: "punch", href: "/employe/horodateur", label: "Pointage", icon: Clock3 },
-  { id: "profil", href: "/employe/profil", label: "Profil", icon: UserRound },
+  { id: "dashboard", href: "/employe/dashboard", label: "Aujourd'hui", icon: LayoutDashboard, group: "Aujourd'hui" },
+  { id: "punch", href: "/employe/horodateur", label: "Pointage", icon: Clock3, group: "Équipe et temps" },
+  { id: "profil", href: "/employe/profil", label: "Profil", icon: UserRound, group: "Équipe et temps" },
 ];
 
 const DIRECTION_NAV: HororaNavItem[] = [
-  { id: "dashboard", href: "/direction/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-  { id: "live", href: "/direction/horodateur", label: "Horodateur live", icon: Activity },
-  { id: "registre", href: "/direction/horodateur/registre", label: "Registre", icon: FileSpreadsheet },
-  { id: "quarts", href: "/direction/horodateur/quarts", label: "Quarts passés", icon: CalendarRange },
-  { id: "paie", href: "/direction/horodateur/rapport-comptable", label: "Rapport comptable", icon: Wallet },
-  { id: "effectifs", href: "/direction/effectifs", label: "Effectifs", icon: Users },
-  { id: "comptes", href: "/direction/demandes-comptes", label: "Comptes", icon: UserRound },
+  { id: "dashboard", href: "/direction/dashboard", label: "Aujourd'hui", icon: LayoutDashboard, group: "Aujourd'hui" },
+  { id: "live", href: "/direction/horodateur", label: "Horodateur live", icon: Activity, group: "Équipe et temps" },
+  { id: "registre", href: "/direction/horodateur/registre", label: "Registre", icon: FileSpreadsheet, group: "Équipe et temps" },
+  { id: "quarts", href: "/direction/horodateur/quarts", label: "Quarts passés", icon: CalendarRange, group: "Équipe et temps" },
+  { id: "effectifs", href: "/direction/effectifs", label: "Effectifs", icon: Users, group: "Équipe et temps" },
+  { id: "paie", href: "/direction/horodateur/rapport-comptable", label: "Rapport comptable", icon: Wallet, group: "Rémunération" },
+  { id: "comptes", href: "/direction/demandes-comptes", label: "Comptes", icon: UserRound, group: "Réglages" },
 ];
 
 const ADMIN_NAV: HororaNavItem[] = [
-  { id: "dashboard", href: "/admin/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
-  { id: "live", href: "/direction/horodateur", label: "Horodateur live", icon: Activity },
-  { id: "registre", href: "/direction/horodateur/registre", label: "Registre", icon: FileSpreadsheet },
-  { id: "quarts", href: "/direction/horodateur/quarts", label: "Quarts passés", icon: CalendarRange },
-  { id: "paie", href: "/direction/horodateur/rapport-comptable", label: "Rapport comptable", icon: Wallet },
-  { id: "employes", href: "/direction/ressources/employes", label: "Employés", icon: Users },
-  { id: "utilisateurs", href: "/admin/utilisateurs", label: "Utilisateurs", icon: UserCog },
-  { id: "notifications", href: "/admin/notifications", label: "Notifications & SMS", icon: Bell },
-  { id: "comptes", href: "/direction/demandes-comptes", label: "Comptes", icon: UserRound },
+  { id: "dashboard", href: "/admin/dashboard", label: "Aujourd'hui", icon: LayoutDashboard, group: "Aujourd'hui" },
+  { id: "live", href: "/direction/horodateur", label: "Horodateur live", icon: Activity, group: "Équipe et temps" },
+  { id: "registre", href: "/direction/horodateur/registre", label: "Registre", icon: FileSpreadsheet, group: "Équipe et temps" },
+  { id: "quarts", href: "/direction/horodateur/quarts", label: "Quarts passés", icon: CalendarRange, group: "Équipe et temps" },
+  { id: "employes", href: "/direction/ressources/employes", label: "Employés", icon: Users, group: "Équipe et temps" },
+  { id: "paie", href: "/direction/horodateur/rapport-comptable", label: "Rapport comptable", icon: Wallet, group: "Rémunération" },
+  { id: "notifications", href: "/admin/notifications", label: "Notifications et SMS", icon: Bell, group: "Réglages" },
+  { id: "utilisateurs", href: "/admin/utilisateurs", label: "Utilisateurs", icon: UserCog, group: "Réglages" },
+  { id: "comptes", href: "/direction/demandes-comptes", label: "Comptes", icon: UserRound, group: "Réglages" },
 ];
 
 export function hororaNavForWorkspace(workspace: HororaWorkspace): HororaNavItem[] {

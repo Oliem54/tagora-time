@@ -621,6 +621,8 @@ export function decideNotification(options: {
   employeeSmsSentToday: number;
   directionSmsSentToday: number;
   directionRecipientCount: number;
+  /** Escalade Direction déjà émise pour cet incident. Distincte du rappel employé. */
+  directionAlreadySent?: boolean;
 }): SendDecision {
   const effective = resolveEffectiveAlert({
     config: options.config,
@@ -653,23 +655,39 @@ export function decideNotification(options: {
   ) {
     return { sendEmployeeSms: false, sendDirectionSms: false, recordAnomaly, reason: "outside_window" };
   }
-  if (options.alreadySent) {
-    return { sendEmployeeSms: false, sendDirectionSms: false, recordAnomaly, reason: "already_sent" };
-  }
   if (!effective.enabled) {
     return { sendEmployeeSms: false, sendDirectionSms: false, recordAnomaly, reason: "channel_off" };
   }
 
+  const employeeAlreadySent = options.alreadySent;
+  const directionAlreadySent = options.directionAlreadySent === true;
+  const directionDueAt =
+    effective.delayMinutes > 0 ? effective.delayMinutes + 10 : effective.delayMinutes;
+  const directionDue = options.elapsedMinutes >= directionDueAt;
   const employeeAllowed =
     effective.employeeSms &&
+    !employeeAlreadySent &&
     options.employeeSmsSentToday < options.config.employeeDailySmsLimit;
-  const directionWanted = effective.directionSms;
+  const directionWanted = effective.directionSms && directionDue && !directionAlreadySent;
   const directionAllowed =
     directionWanted &&
     options.directionRecipientCount > 0 &&
     options.directionSmsSentToday < options.config.directionDailySmsLimit;
 
-  if (effective.employeeSms && !employeeAllowed) {
+  if (employeeAlreadySent && !directionAllowed) {
+    return {
+      sendEmployeeSms: false,
+      sendDirectionSms: false,
+      recordAnomaly,
+      reason: "already_sent",
+    };
+  }
+
+  if (
+    effective.employeeSms &&
+    !employeeAlreadySent &&
+    options.employeeSmsSentToday >= options.config.employeeDailySmsLimit
+  ) {
     return {
       sendEmployeeSms: false,
       sendDirectionSms: directionAllowed,
@@ -760,24 +778,27 @@ export function simulateNotificationScenario(options: {
     options.config.reminderDelayMinutes + 10,
   ];
   const unique = Array.from(new Set(offsets)).sort((a, b) => a - b);
-  let sent = false;
+  let employeeSent = false;
+  let directionSent = false;
   const steps: SimulationStep[] = unique.map((offset) => {
     const decision = decideNotification({
       config: options.config,
       employee: options.employee,
       category: options.category,
       elapsedMinutes: offset,
-      alreadySent: sent,
+      alreadySent: employeeSent,
+      directionAlreadySent: directionSent,
       responseReceived:
         options.responseAtMinute != null && offset >= options.responseAtMinute,
       approvedAbsence: false,
       realPunchPresent: !options.forgotten,
       punchRequiredBySchedule: true,
-      employeeSmsSentToday: 0,
-      directionSmsSentToday: 0,
+      employeeSmsSentToday: employeeSent ? 1 : 0,
+      directionSmsSentToday: directionSent ? 1 : 0,
       directionRecipientCount: preview.people.filter((person) => person.role !== "employee").length,
     });
-    if (decision.sendEmployeeSms || decision.sendDirectionSms) sent = true;
+    if (decision.sendEmployeeSms) employeeSent = true;
+    if (decision.sendDirectionSms) directionSent = true;
     return {
       atMinuteOffset: offset,
       label:
@@ -796,6 +817,85 @@ export function simulateNotificationScenario(options: {
   });
 
   return { steps, sendsRealSms: false, messagePreview: rendered.body };
+}
+
+const HISTORY_RESPONSE_LABEL: Record<string, string> = {
+  scheduled: "À l'heure prévue",
+  now: "Maintenant",
+  still: "Toujours en cours",
+  later: "Plus tard",
+  not_started: "Pas encore commencé",
+  other_time: "Autre heure",
+  confirm_scheduled: "Heure prévue confirmée",
+  moved: "Horaire modifié",
+  verify: "Vérification demandée",
+};
+
+export type NotificationHistorySource = {
+  id: string;
+  employeeName: string;
+  eventType: string;
+  status: string | null;
+  sentAt: string | null;
+  createdAt: string | null;
+  relatedTable: string | null;
+  relatedId: string | null;
+  metadata: Record<string, unknown>;
+  recipientName: string | null;
+};
+
+export type NotificationHistoryView = {
+  id: string;
+  employeeName: string;
+  eventType: string;
+  recipient: string;
+  channel: "SMS";
+  scheduledAt: string | null;
+  triggeredAt: string | null;
+  status: SmsDeliveryClass;
+  response: string | null;
+  exceptionId: string | null;
+  linkedEventId: string | null;
+  providerSid: string | null;
+  deliveryStatus: string | null;
+};
+
+function historyText(value: unknown, max = 120): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (!text || text.includes("@") || /^\+?\d[\d\s()-]{6,}$/.test(text)) return null;
+  return text.slice(0, max);
+}
+
+export function presentNotificationHistory(source: NotificationHistorySource): NotificationHistoryView {
+  const delivery =
+    typeof source.metadata.delivery_status === "string" ? source.metadata.delivery_status : null;
+  const choice = historyText(source.metadata.choice, 40);
+  const response =
+    historyText(source.metadata.response_label) ??
+    (choice && HISTORY_RESPONSE_LABEL[choice] ? HISTORY_RESPONSE_LABEL[choice] : null);
+  const exceptionId = historyText(source.metadata.exception_id, 80);
+  const linkedEventId =
+    source.relatedTable === "horodateur_events" ? historyText(source.relatedId, 80) : null;
+  return {
+    id: source.id,
+    employeeName: source.employeeName.trim() || "Employé",
+    eventType: source.eventType,
+    recipient: source.recipientName?.trim() || source.employeeName.trim() || "Employé",
+    channel: "SMS",
+    scheduledAt: historyText(source.metadata.scheduled_at, 40),
+    triggeredAt: source.sentAt ?? source.createdAt,
+    status: classifySmsDelivery({
+      status: source.status,
+      skipped: source.metadata.sms_skipped === true,
+      deliveryStatus: delivery,
+    }),
+    response,
+    exceptionId,
+    linkedEventId,
+    providerSid: historyText(source.metadata.provider_sid, 80),
+    deliveryStatus: delivery,
+  };
 }
 
 export function classifySmsDelivery(options: {

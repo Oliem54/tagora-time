@@ -4,6 +4,11 @@ import { useState } from "react";
 
 import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 import type { InteractiveChoice } from "@/app/lib/horodateur-premium-2027/interactive-choices.shared";
+import {
+  smsReplyFeedback,
+  smsReplyPending,
+  type SmsReplyBody,
+} from "@/app/lib/horodateur-premium-2027/notification-feedback.shared";
 
 type Initial = {
   state: "ready" | "used" | "expired" | "invalid";
@@ -18,41 +23,45 @@ export default function SmsReplyClient({ token, initial }: { token: string; init
   const [pending, setPending] = useState<InteractiveChoice | null>(null);
 
   async function choose(choice: InteractiveChoice) {
+    const waiting = smsReplyPending();
     setPending(choice);
-    const response = await fetch(
-      `/api/horodateur/sms-action/${encodeURIComponent(token)}`,
-      hororaNexusSessionRequestInit({
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          choice,
-          declaredTime: choice === "other_time" ? otherTime : null,
-        }),
-      })
-    );
-    const body = (await response.json().catch(() => null)) as {
-      error?: string;
-      message?: string;
-      href?: string;
-    } | null;
-    setPending(null);
-    if (!response.ok) {
-      setMessage(body?.error ?? "La réponse n'a pas été enregistrée.");
-      return;
+    setMessage(waiting.message);
+    let navigating = false;
+    try {
+      const response = await fetch(
+        `/api/horodateur/sms-action/${encodeURIComponent(token)}`,
+        hororaNexusSessionRequestInit({
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            choice,
+            declaredTime: choice === "other_time" ? otherTime : null,
+          }),
+        })
+      );
+      const body = (await response.json().catch(() => null)) as SmsReplyBody | null;
+      const feedback = smsReplyFeedback({ networkError: false, ok: response.ok, body });
+      setMessage(feedback.message);
+      if (feedback.phase === "redirect") {
+        navigating = true;
+        window.location.assign(feedback.href);
+        return;
+      }
+      setDone(feedback.done);
+    } catch {
+      const feedback = smsReplyFeedback({ networkError: true, ok: false, body: null });
+      setMessage(feedback.message);
+      setDone(false);
+    } finally {
+      if (!navigating) setPending(null);
     }
-    if (body?.href) {
-      window.location.assign(body.href);
-      return;
-    }
-    setDone(true);
-    setMessage(body?.message ?? "Réponse enregistrée.");
   }
 
   return (
     <main style={{ maxWidth: 520, margin: "40px auto", padding: 24, fontFamily: "inherit" }}>
       <p style={{ letterSpacing: "0.08em", fontSize: 12, color: "#5c6b7a" }}>HORORA</p>
       <h1 style={{ fontSize: 28, margin: "8px 0 12px" }}>Votre pointage</h1>
-      <p>{message}</p>
+      <p role="status">{message}</p>
       {!done && (
         <div style={{ display: "grid", gap: 10, marginTop: 20 }}>
           {initial.choices.map((choice) => (
@@ -70,7 +79,7 @@ export default function SmsReplyClient({ token, initial }: { token: string; init
                 fontSize: 16,
               }}
             >
-              {choice.label}
+              {pending === choice.choice ? "Enregistrement…" : choice.label}
             </button>
           ))}
           {initial.choices.some((choice) => choice.choice === "other_time") && (

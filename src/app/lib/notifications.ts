@@ -22,6 +22,7 @@ import {
   normalizePhoneNumber,
   normalizePhoneToTwilioE164,
 } from "@/app/lib/timeclock-api.shared";
+import { smsLiveTransportDecision } from "@/app/lib/notifications/sms-transport-guard.shared";
 import {
   trySendCommunicationDirectionEmail,
   trySendCommunicationDirectionSms,
@@ -1203,9 +1204,6 @@ export async function sendSmsToPhone(payload: {
   body: string;
 }) {
   const normalizedPhone = normalizePhoneToTwilioE164(payload.phone ?? "");
-  const accountSid = process.env.TWILIO_ACCOUNT_SID;
-  const authToken = process.env.TWILIO_AUTH_TOKEN;
-  const fromNumber = process.env.TWILIO_FROM_NUMBER;
 
   if (!normalizedPhone) {
     return {
@@ -1217,6 +1215,25 @@ export async function sendSmsToPhone(payload: {
       deliveryStatus: "skipped" as const,
     } as const;
   }
+
+  const transport = smsLiveTransportDecision({
+    vercelEnv: process.env.VERCEL_ENV,
+    transport: process.env.HORORA_SMS_TRANSPORT,
+  });
+  if (!transport.allow) {
+    return {
+      sent: false,
+      skipped: true,
+      reason: transport.reason,
+      recipient: normalizedPhone,
+      providerSid: null,
+      deliveryStatus: "skipped" as const,
+    } as const;
+  }
+
+  const accountSid = process.env.TWILIO_ACCOUNT_SID;
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const fromNumber = process.env.TWILIO_FROM_NUMBER;
 
   if (!accountSid || !authToken || !fromNumber) {
     return {

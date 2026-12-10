@@ -42,3 +42,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Private local audit dossier. Keep on disk. Never commit or deploy.
+/docs/premium-2027-audit/
+

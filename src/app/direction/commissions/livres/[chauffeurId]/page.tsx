@@ -11,6 +11,7 @@ import StatusBadge from "@/app/components/ui/StatusBadge";
 import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import { commissionsFetch } from "@/app/lib/commissions/commissions-api.client";
+import { classifyRead } from "@/app/lib/ui/read-state.shared";
 import {
   ACHIEVED_UNITS_LABEL,
   OBJECTIVE_STATUS_LABELS,
@@ -60,30 +61,36 @@ export default function DirectionSalesBookDetailPage({
     setForbidden(false);
     setErrorMessage("");
 
-    const response = await commissionsFetch(`/api/direction/sales-books/${chauffeurIdParam}`);
-    const payload = (await response.json().catch(() => ({}))) as {
-      error?: string;
-      chauffeur_label?: string;
-      objectives?: DirectionSalesBookObjective[];
-    };
+    try {
+      const response = await commissionsFetch(`/api/direction/sales-books/${chauffeurIdParam}`);
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        chauffeur_label?: string;
+        objectives?: DirectionSalesBookObjective[];
+      };
 
-    if (response.status === 403) {
-      setForbidden(true);
-      setObjectives([]);
+      if (response.status === 403) {
+        setForbidden(true);
+        setObjectives([]);
+        setLoading(false);
+        return;
+      }
+
+      if (!response.ok) {
+        setObjectives([]);
+        setErrorMessage(payload.error ?? "Impossible de charger ce livre.");
+        setLoading(false);
+        return;
+      }
+
+      setChauffeurLabel(String(payload.chauffeur_label ?? `Employé #${chauffeurIdParam}`));
+      setObjectives(Array.isArray(payload.objectives) ? payload.objectives : []);
       setLoading(false);
-      return;
-    }
-
-    if (!response.ok) {
+    } catch {
       setObjectives([]);
-      setErrorMessage(payload.error ?? "Impossible de charger ce livre.");
+      setErrorMessage("La connexion a été interrompue. Le livre n'a pas été chargé.");
       setLoading(false);
-      return;
     }
-
-    setChauffeurLabel(String(payload.chauffeur_label ?? `Employe #${chauffeurIdParam}`));
-    setObjectives(Array.isArray(payload.objectives) ? payload.objectives : []);
-    setLoading(false);
   }, [chauffeurIdParam]);
 
   useEffect(() => {
@@ -121,7 +128,7 @@ export default function DirectionSalesBookDetailPage({
     return (
       <div className="page-container">
         <AccessNotice
-          title="Acces refuse"
+          title="Accès refusé"
           description="La permission commissions est requise pour consulter ce livre."
         />
       </div>
@@ -132,8 +139,8 @@ export default function DirectionSalesBookDetailPage({
     return (
       <main className="page-container">
         <AuthenticatedPageHeader
-          title="Livre non autorise"
-          subtitle="Vous n avez pas d acces actif a ce livre de ventes."
+          title="Livre non autorisé"
+          subtitle="Vous n'avez pas d'accès actif à ce livre de ventes."
         />
         <AccessNotice
           title="Accès refusé"
@@ -145,6 +152,13 @@ export default function DirectionSalesBookDetailPage({
       </main>
     );
   }
+
+  const readPhase = classifyRead({
+    loading: false,
+    denied: false,
+    error: errorMessage || null,
+    count: objectives.length,
+  });
 
   return (
     <main className="page-container direction-sales-book-detail-page">
@@ -161,17 +175,25 @@ export default function DirectionSalesBookDetailPage({
         subtitle="Détail opérationnel sans montants confidentiels."
       />
 
+      {readPhase === "error" ? (
+        <div style={{ marginTop: 20 }}>
+          <AccessNotice title="Chargement impossible" description={errorMessage} />
+          <button
+            type="button"
+            className="tagora-dark-outline-action"
+            style={{ marginTop: 12 }}
+            onClick={() => void loadBook()}
+          >
+            Réessayer
+          </button>
+        </div>
+      ) : (
+      <>
       <div className="direction-sales-book-detail-badges">
         <StatusBadge label="Accès accordé" tone="info" />
         <StatusBadge label="Montants masqués" tone="warning" />
         <StatusBadge label="Lecture seule" tone="default" />
       </div>
-
-      {errorMessage ? (
-        <div style={{ marginTop: 20 }}>
-          <AccessNotice title="Chargement limite" description={errorMessage} />
-        </div>
-      ) : null}
 
       <SectionCard title="Indicateurs opérationnels" className="ui-stack-sm">
         <div className="direction-sales-books-kpi-grid">
@@ -258,7 +280,7 @@ export default function DirectionSalesBookDetailPage({
               {objectives.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="direction-sales-book-empty">
-                    Aucun objectif visible pour ce livre autorise.
+                    Aucun objectif visible pour ce livre autorisé.
                   </td>
                 </tr>
               ) : null}
@@ -266,6 +288,8 @@ export default function DirectionSalesBookDetailPage({
           </table>
         </div>
       </SectionCard>
+      </>
+      )}
 
       <SectionCard title="Confidentialité">
         <div className="tagora-panel-muted direction-sales-books-security">

@@ -7,6 +7,7 @@ import {
 } from "@/app/lib/horodateur-premium-2027/interactive-choices.shared";
 import {
   classifySmsDelivery,
+  presentNotificationHistory,
   coverageSummary,
   decideNotification,
   defaultNotificationCenterConfig,
@@ -237,6 +238,45 @@ describe("premium notification policy", () => {
     expect(answered.reason).toBe("response_received");
   });
 
+  it("still escalates to direction after the employee reminder was sent", () => {
+    const config = defaultNotificationCenterConfig(ORG);
+    config.categories.missing_exit.directionChannel = "sms_immediate";
+    const reminder = decideNotification({
+      config,
+      employee: employee(),
+      category: "missing_exit",
+      elapsedMinutes: 5,
+      alreadySent: false,
+      responseReceived: false,
+      approvedAbsence: false,
+      realPunchPresent: false,
+      punchRequiredBySchedule: true,
+      employeeSmsSentToday: 0,
+      directionSmsSentToday: 0,
+      directionRecipientCount: 1,
+    });
+    const escalation = decideNotification({
+      config,
+      employee: employee(),
+      category: "missing_exit",
+      elapsedMinutes: 15,
+      alreadySent: true,
+      directionAlreadySent: false,
+      responseReceived: false,
+      approvedAbsence: false,
+      realPunchPresent: false,
+      punchRequiredBySchedule: true,
+      employeeSmsSentToday: 1,
+      directionSmsSentToday: 0,
+      directionRecipientCount: 1,
+    });
+    expect(reminder.sendEmployeeSms).toBe(true);
+    expect(reminder.sendDirectionSms).toBe(false);
+    expect(escalation.sendEmployeeSms).toBe(false);
+    expect(escalation.sendDirectionSms).toBe(true);
+    expect(escalation.reason).toBe("send");
+  });
+
   it("keeps a critical anomaly visible when the SMS frequency limit is reached", () => {
     const config = defaultNotificationCenterConfig(ORG);
     config.employeeDailySmsLimit = 1;
@@ -358,6 +398,40 @@ describe("premium notification policy", () => {
     expect(classifySmsDelivery({ status: "sent", skipped: true, deliveryStatus: null })).toBe(
       "skipped"
     );
+  });
+
+  it("presents a fixture history row without treating Twilio acceptance as delivery", () => {
+    const view = presentNotificationHistory({
+      id: "log-1",
+      employeeName: "Vincent Blouin",
+      eventType: "missing_exit",
+      status: "sent",
+      sentAt: "2026-12-09T20:15:00.000Z",
+      createdAt: "2026-12-09T20:15:00.000Z",
+      relatedTable: "horodateur_events",
+      relatedId: "event-21",
+      metadata: {
+        scheduled_at: "15:30",
+        delivery_status: "accepted",
+        provider_sid: "SM-fixture",
+        choice: "confirm_scheduled",
+        exception_id: "exception-21",
+        phone: "+15145550100",
+      },
+      recipientName: "Dominic Légaré",
+    });
+    expect(view).toMatchObject({
+      recipient: "Dominic Légaré",
+      channel: "SMS",
+      scheduledAt: "15:30",
+      status: "accepted",
+      response: "Heure prévue confirmée",
+      exceptionId: "exception-21",
+      linkedEventId: "event-21",
+      providerSid: "SM-fixture",
+      deliveryStatus: "accepted",
+    });
+    expect(JSON.stringify(view)).not.toContain("+1514");
   });
 
   it("summarizes the active configuration", () => {

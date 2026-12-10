@@ -19,15 +19,24 @@ import {
   type NotificationChannel,
   type NotificationEmployeeRef,
 } from "@/app/lib/horodateur-premium-2027/notification-policy.shared";
+import {
+  centerLoadFeedback,
+  centerSaveConfirmation,
+  centerTransportError,
+} from "@/app/lib/horodateur-premium-2027/notification-feedback.shared";
 
 type HistoryRow = {
   id: string;
   employeeName: string;
   eventType: string;
+  recipient?: string;
   channel: string;
   scheduledAt: string | null;
   triggeredAt: string | null;
   status: string;
+  response?: string | null;
+  exceptionId?: string | null;
+  linkedEventId?: string | null;
   providerSid: string | null;
   deliveryStatus: string | null;
 };
@@ -80,23 +89,34 @@ export default function NotificationCenterClient() {
     void refresh();
   }, []);
 
-  async function refresh() {
-    const response = await fetch(
-      "/api/direction/notifications-sms",
-      hororaNexusSessionRequestInit()
-    );
-    const body = (await response.json().catch(() => null)) as LoadPayload | null;
-    if (!response.ok || !body?.config) {
-      setMessage(body?.error ?? "Accès refusé. Seul un administrateur HORORA peut configurer ces alertes.");
-      return;
+  async function refresh(keepMessage?: string) {
+    try {
+      const response = await fetch(
+        "/api/direction/notifications-sms",
+        hororaNexusSessionRequestInit()
+      );
+      const body = (await response.json().catch(() => null)) as LoadPayload | null;
+      const feedback = centerLoadFeedback({
+        ok: response.ok,
+        configPresent: Boolean(body?.config),
+        persisted: Boolean(body?.persisted),
+        error: body?.error ?? null,
+        keepMessage,
+      });
+      if (feedback.phase === "error" || !body?.config) {
+        setMessage(feedback.message);
+        return;
+      }
+      setConfig(body.config);
+      setEmployees(body.employees);
+      setHistory(body.history);
+      setAudit(body.audit);
+      setPersisted(body.persisted);
+      setFocusId(body.employees[0]?.employeeId ?? null);
+      setMessage(feedback.message);
+    } catch {
+      setMessage(centerTransportError().message);
     }
-    setConfig(body.config);
-    setEmployees(body.employees);
-    setHistory(body.history);
-    setAudit(body.audit);
-    setPersisted(body.persisted);
-    setFocusId(body.employees[0]?.employeeId ?? null);
-    setMessage(body.persisted ? "Configuration enregistrée." : "Configuration proposée, pas encore enregistrée.");
   }
 
   const activeEmployees = employees.filter((person) => person.active);
@@ -153,23 +173,29 @@ export default function NotificationCenterClient() {
 
   async function save() {
     if (!config) return;
-    const response = await fetch(
-      "/api/direction/notifications-sms",
-      hororaNexusSessionRequestInit({
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config }),
-      })
-    );
-    const body = (await response.json().catch(() => null)) as { error?: string; config?: NotificationCenterConfig } | null;
-    if (!response.ok || !body?.config) {
-      setMessage(body?.error ?? "Enregistrement impossible.");
-      return;
+    const confirmation = centerSaveConfirmation();
+    setMessage("Enregistrement…");
+    try {
+      const response = await fetch(
+        "/api/direction/notifications-sms",
+        hororaNexusSessionRequestInit({
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ config }),
+        })
+      );
+      const body = (await response.json().catch(() => null)) as { error?: string; config?: NotificationCenterConfig } | null;
+      if (!response.ok || !body?.config) {
+        setMessage(body?.error ?? "Enregistrement impossible.");
+        return;
+      }
+      setConfig(body.config);
+      setPersisted(true);
+      setMessage(confirmation);
+      await refresh(confirmation);
+    } catch {
+      setMessage(centerTransportError().message);
     }
-    setConfig(body.config);
-    setPersisted(true);
-    setMessage("Enregistré. Les prochains rappels utiliseront ces règles, sans rattrapage des SMS passés.");
-    await refresh();
   }
 
   async function restore(auditId: string) {
@@ -212,13 +238,26 @@ export default function NotificationCenterClient() {
   }
 
   if (!config) {
-    return <p>{message}</p>;
+    const failed = message !== "Chargement…";
+    return (
+      <p role="status">
+        {message}
+        {failed ? (
+          <>
+            {" "}
+            <button type="button" onClick={() => void refresh()}>
+              Réessayer
+            </button>
+          </>
+        ) : null}
+      </p>
+    );
   }
 
   return (
     <div className="notification-center">
       <p className="notification-summary">{summary.text}</p>
-      <p className="notification-note">{message}{persisted ? "" : " Rien n'est envoyé pendant la préparation."}</p>
+      <p className="notification-note" role="status">{message}{persisted ? "" : " Rien n'est envoyé pendant la préparation."}</p>
       <div className="notification-tabs">
         {(
           [
@@ -477,15 +516,21 @@ export default function NotificationCenterClient() {
 
       {section === "history" && (
         <section>
+          <div className="notification-history">
           <table>
             <thead>
               <tr>
                 <th>Employé</th>
                 <th>Événement</th>
+                <th>Destinataire</th>
+                <th>Canal</th>
                 <th>Heure prévue</th>
                 <th>Déclenchement</th>
                 <th>Statut</th>
+                <th>Réponse</th>
+                <th>Exception</th>
                 <th>Twilio</th>
+                <th>Livraison</th>
               </tr>
             </thead>
             <tbody>
@@ -493,14 +538,20 @@ export default function NotificationCenterClient() {
                 <tr key={row.id}>
                   <td>{row.employeeName}</td>
                   <td>{row.eventType}</td>
+                  <td>{row.recipient ?? row.employeeName}</td>
+                  <td>{row.channel}</td>
                   <td>{row.scheduledAt ?? "—"}</td>
                   <td>{row.triggeredAt ?? "—"}</td>
                   <td>{STATUS_LABEL[row.status] ?? row.status}</td>
-                  <td>{row.providerSid ?? "Non enregistré"}{row.deliveryStatus === "delivered" ? " · livré" : ""}</td>
+                  <td>{row.response ?? "—"}</td>
+                  <td>{row.exceptionId ?? "—"}</td>
+                  <td>{row.providerSid ?? "Non enregistré"}</td>
+                  <td>{row.deliveryStatus === "delivered" ? "Livré" : row.status === "accepted" ? "Accepté, pas encore livré" : "—"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
           {history.length === 0 && <p>Aucune notification sur les 90 derniers jours.</p>}
           <h2>Tester ma configuration</h2>
           <label>
@@ -556,6 +607,7 @@ export default function NotificationCenterClient() {
           padding: 12px 0; border-bottom: 1px solid #e6edf4;
         }
         .notification-people { list-style: none; padding: 0; }
+        .notification-history { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; }
         th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e6edf4; font-size: 14px; }
         input, select, textarea { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid #c9d4e0; }

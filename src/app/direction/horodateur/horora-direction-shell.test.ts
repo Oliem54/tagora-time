@@ -28,7 +28,10 @@ describe("HORORA Premium 2027 direction shell structure", () => {
     expect(nav).toContain("Registre");
     expect(nav).toContain("Quarts passés");
     expect(nav).toContain("Rapport comptable");
-    expect(nav).toContain("Tableau de bord");
+    expect(nav).toContain("Aujourd'hui");
+    expect(nav).toContain("Équipe et temps");
+    expect(nav).toContain("Rémunération");
+    expect(nav).toContain("Réglages");
     const moduleNav = read(
       "src/app/direction/horodateur/HorodateurDirectionModuleNav.tsx"
     );

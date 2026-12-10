@@ -1,3 +1,5 @@
+import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
+
 export type ObjectiveStatus =
   | "draft"
   | "active"
@@ -142,13 +144,12 @@ export function commissionStatusTone(
   return "default";
 }
 
-export function todayIsoLocal() {
-  return new Date().toISOString().slice(0, 10);
+export function todayIsoLocal(now = new Date()) {
+  return civilDateIso(now);
 }
 
-export function firstDayOfMonthIsoLocal() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+export function firstDayOfMonthIsoLocal(now = new Date()) {
+  return firstCivilDayOfMonthIso(now);
 }
 
 export function formatChauffeurDisplayLabel(row: {
