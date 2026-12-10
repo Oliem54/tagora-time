@@ -32,6 +32,17 @@ describe("HORORA Premium 2027 direction shell structure", () => {
     expect(nav).toContain("Équipe et temps");
     expect(nav).toContain("Rémunération");
     expect(nav).toContain("Réglages");
+    expect(nav).toContain("Opérations");
+    expect(nav).toContain('href: "/direction/livraisons"');
+    expect(nav).toContain('href: "/direction/ramassages"');
+    expect(nav).toContain('href: "/direction/terrain"');
+    expect(nav).toContain('href: "/direction/sorties-terrain"');
+    expect(nav).toContain('href: "/direction/sav"');
+    expect(nav).toContain('href: "/direction/documents"');
+    expect(nav).toContain('href: "/direction/ressources"');
+    expect(nav).toContain('href: "/direction/ressources/vehicules"');
+    expect(nav).toContain('href: "/employe/livraisons?view=ramassages"');
+    expect(nav).toContain('href: "/employe/documents"');
     const moduleNav = read(
       "src/app/direction/horodateur/HorodateurDirectionModuleNav.tsx"
     );

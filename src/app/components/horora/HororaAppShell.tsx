@@ -34,6 +34,14 @@ const PAGE_CRUMB: Partial<Record<HororaNavId, string>> = {
   employes: "Employés",
   utilisateurs: "Utilisateurs",
   notifications: "Notifications et SMS",
+  livraisons: "Livraisons",
+  ramassages: "Ramassages",
+  terrain: "Terrain",
+  sorties: "Sorties",
+  sav: "SAV",
+  documents: "Documents",
+  ressources: "Ressources",
+  vehicules: "Véhicules",
 };
 
 type HororaAppShellProps = {

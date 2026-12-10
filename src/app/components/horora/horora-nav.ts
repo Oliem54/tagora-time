@@ -1,15 +1,23 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  Briefcase,
   CalendarRange,
+  Car,
   Clock3,
   FileSpreadsheet,
+  Files,
   LayoutDashboard,
   Bell,
+  Package,
+  Route,
+  Truck,
   Users,
   UserCog,
   UserRound,
   Wallet,
+  Waypoints,
+  Wrench,
 } from "lucide-react";
 
 export type HororaWorkspace = "employe" | "direction" | "admin";
@@ -26,9 +34,22 @@ export type HororaNavId =
   | "comptes"
   | "employes"
   | "utilisateurs"
-  | "notifications";
+  | "notifications"
+  | "livraisons"
+  | "ramassages"
+  | "terrain"
+  | "sorties"
+  | "sav"
+  | "documents"
+  | "ressources"
+  | "vehicules";
 
-export type HororaNavGroup = "Aujourd'hui" | "Équipe et temps" | "Rémunération" | "Réglages";
+export type HororaNavGroup =
+  | "Aujourd'hui"
+  | "Équipe et temps"
+  | "Opérations"
+  | "Rémunération"
+  | "Réglages";
 
 export type HororaNavItem = {
   id: HororaNavId;
@@ -38,10 +59,25 @@ export type HororaNavItem = {
   group: HororaNavGroup;
 };
 
+const OPERATIONS_DIRECTION: HororaNavItem[] = [
+  { id: "livraisons", href: "/direction/livraisons", label: "Livraisons", icon: Truck, group: "Opérations" },
+  { id: "ramassages", href: "/direction/ramassages", label: "Ramassages", icon: Package, group: "Opérations" },
+  { id: "terrain", href: "/direction/terrain", label: "Terrain", icon: Waypoints, group: "Opérations" },
+  { id: "sorties", href: "/direction/sorties-terrain", label: "Sorties", icon: Route, group: "Opérations" },
+  { id: "sav", href: "/direction/sav", label: "SAV", icon: Wrench, group: "Opérations" },
+  { id: "documents", href: "/direction/documents", label: "Documents", icon: Files, group: "Opérations" },
+  { id: "ressources", href: "/direction/ressources", label: "Ressources", icon: Briefcase, group: "Opérations" },
+  { id: "vehicules", href: "/direction/ressources/vehicules", label: "Véhicules", icon: Car, group: "Opérations" },
+];
+
 const EMPLOYEE_NAV: HororaNavItem[] = [
   { id: "dashboard", href: "/employe/dashboard", label: "Aujourd'hui", icon: LayoutDashboard, group: "Aujourd'hui" },
   { id: "punch", href: "/employe/horodateur", label: "Pointage", icon: Clock3, group: "Équipe et temps" },
   { id: "profil", href: "/employe/profil", label: "Profil", icon: UserRound, group: "Équipe et temps" },
+  { id: "livraisons", href: "/employe/livraisons", label: "Livraisons", icon: Truck, group: "Opérations" },
+  { id: "ramassages", href: "/employe/livraisons?view=ramassages", label: "Ramassages", icon: Package, group: "Opérations" },
+  { id: "terrain", href: "/employe/terrain", label: "Terrain", icon: Waypoints, group: "Opérations" },
+  { id: "documents", href: "/employe/documents", label: "Documents", icon: Files, group: "Opérations" },
 ];
 
 const DIRECTION_NAV: HororaNavItem[] = [
@@ -50,6 +86,7 @@ const DIRECTION_NAV: HororaNavItem[] = [
   { id: "registre", href: "/direction/horodateur/registre", label: "Registre", icon: FileSpreadsheet, group: "Équipe et temps" },
   { id: "quarts", href: "/direction/horodateur/quarts", label: "Quarts passés", icon: CalendarRange, group: "Équipe et temps" },
   { id: "effectifs", href: "/direction/effectifs", label: "Effectifs", icon: Users, group: "Équipe et temps" },
+  ...OPERATIONS_DIRECTION,
   { id: "paie", href: "/direction/horodateur/rapport-comptable", label: "Rapport comptable", icon: Wallet, group: "Rémunération" },
   { id: "comptes", href: "/direction/demandes-comptes", label: "Comptes", icon: UserRound, group: "Réglages" },
 ];
@@ -60,6 +97,7 @@ const ADMIN_NAV: HororaNavItem[] = [
   { id: "registre", href: "/direction/horodateur/registre", label: "Registre", icon: FileSpreadsheet, group: "Équipe et temps" },
   { id: "quarts", href: "/direction/horodateur/quarts", label: "Quarts passés", icon: CalendarRange, group: "Équipe et temps" },
   { id: "employes", href: "/direction/ressources/employes", label: "Employés", icon: Users, group: "Équipe et temps" },
+  ...OPERATIONS_DIRECTION,
   { id: "paie", href: "/direction/horodateur/rapport-comptable", label: "Rapport comptable", icon: Wallet, group: "Rémunération" },
   { id: "notifications", href: "/admin/notifications", label: "Notifications et SMS", icon: Bell, group: "Réglages" },
   { id: "utilisateurs", href: "/admin/utilisateurs", label: "Utilisateurs", icon: UserCog, group: "Réglages" },
