@@ -6,6 +6,7 @@ import { sendSmsToPhone } from "@/app/lib/notifications";
 import {
   categoryForPunchEvent,
   decideNotification,
+  directionSmsRecipients,
   minutesAfterScheduled,
   previewRecipients,
   renderSmsTemplate,
@@ -218,20 +219,17 @@ export async function processPremiumPunchSms(): Promise<{
         realPunchPresent: realPunch,
         punchRequiredBySchedule: true,
         employeeSmsSentToday: sentToday,
-        directionSmsSentToday: sentToday,
+        directionSmsSentToday: 0,
         directionRecipientCount: preview.people.filter((item) => item.role !== "employee" && item.channel === "sms_immediate").length,
       });
       if (!decision.sendDirectionSms) continue;
       const alertType = `horodateur_direction_expected_punch:${expected.eventType}`;
-      if (await alreadyAlert(employee.employeeId, workDate, alertType)) continue;
-      const recipient = config.recipients.find(
-        (item) =>
-          item.organizationId === organizationId &&
-          item.channel === "sms_immediate" &&
-          item.categories.includes(category) &&
-          (item.employeeIds.length === 0 || item.employeeIds.includes(employee.employeeId))
-      );
-      if (!recipient?.employeeId) continue;
+      const recipients = directionSmsRecipients({ config, employee: person, category });
+      for (const recipient of recipients) {
+      if (!recipient.employeeId) continue;
+      if (await alreadyAlert(employee.employeeId, workDate, alertType, recipient.id)) continue;
+      const sentToRecipient = await directionSmsSentToday(recipient.id, workDate);
+      if (sentToRecipient >= config.directionDailySmsLimit) continue;
       const phone = await phoneForEmployee(recipient.employeeId, organizationId);
       const link = await createSmsActionLink({
         organizationId,
@@ -288,26 +286,55 @@ export async function processPremiumPunchSms(): Promise<{
           delivery_status: sms.sent ? "accepted" : "failed",
           provider_sid: sms.providerSid ?? null,
           recipient_employee_id: recipient.employeeId,
+          recipient_id: recipient.id,
         },
         sentAt: sms.sent ? new Date().toISOString() : null,
       });
       if (sms.sent) direction += 1;
+      }
     }
   }
 
   return { preventive, direction };
 }
 
-async function alreadyAlert(employeeId: number, workDate: string, alertType: string) {
+async function alreadyAlert(
+  employeeId: number,
+  workDate: string,
+  alertType: string,
+  recipientId?: string
+) {
   const supabase = createAdminSupabaseClient();
-  const { count, error } = await supabase
+  let query = supabase
     .from("sms_alerts_log")
     .select("id", { count: "exact", head: true })
     .eq("chauffeur_id", employeeId)
     .eq("alert_type", alertType)
     .eq("metadata->>work_date", workDate);
+  if (recipientId) query = query.eq("metadata->>recipient_id", recipientId);
+  const { count, error } = await query;
   if (error) return true;
   return (count ?? 0) > 0;
+}
+
+async function directionSmsSentToday(recipientId: string, workDate: string): Promise<number> {
+  try {
+    const supabase = createAdminSupabaseClient();
+    const { count, error } = await supabase
+      .from("sms_alerts_log")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "sent")
+      .eq("metadata->>recipient_id", recipientId)
+      .eq("metadata->>work_date", workDate);
+    if (error) return configSafeLimit();
+    return count ?? 0;
+  } catch {
+    return configSafeLimit();
+  }
+}
+
+function configSafeLimit() {
+  return Number.MAX_SAFE_INTEGER;
 }
 
 async function phoneForEmployee(employeeId: number, organizationId: string) {

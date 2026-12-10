@@ -494,6 +494,54 @@ export type RecipientPreview = {
   summary: string;
 };
 
+export function effectiveRecipientChannel(
+  categoryChannel: NotificationChannel,
+  recipientChannel: NotificationChannel
+): NotificationChannel {
+  if (categoryChannel === "none") return "none";
+  if (categoryChannel === "sms_immediate") return recipientChannel;
+  return categoryChannel;
+}
+
+export function matchingNotificationRecipients(options: {
+  config: NotificationCenterConfig;
+  employee: NotificationEmployeeRef;
+  category: NotificationAlertCategory;
+}): NotificationRecipient[] {
+  return options.config.recipients.filter((recipient) => {
+    if (recipient.organizationId !== options.config.organizationId) return false;
+    if (!recipient.categories.includes(options.category)) return false;
+    if (
+      recipient.employeeIds.length > 0 &&
+      !recipient.employeeIds.includes(options.employee.employeeId)
+    ) {
+      return false;
+    }
+    if (recipient.teams.length > 0 && !recipient.teams.includes(options.employee.team ?? "")) {
+      return false;
+    }
+    if (
+      recipient.departments.length > 0 &&
+      !recipient.departments.includes(options.employee.department ?? "")
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
+export function directionSmsRecipients(options: {
+  config: NotificationCenterConfig;
+  employee: NotificationEmployeeRef;
+  category: NotificationAlertCategory;
+}): NotificationRecipient[] {
+  const effective = resolveEffectiveAlert(options);
+  if (!effective.directionSms) return [];
+  return matchingNotificationRecipients(options).filter(
+    (recipient) => recipient.channel === "sms_immediate"
+  );
+}
+
 export function previewRecipients(options: {
   config: NotificationCenterConfig;
   employee: NotificationEmployeeRef;
@@ -516,30 +564,10 @@ export function previewRecipients(options: {
     });
   }
 
-  const matches = options.config.recipients.filter((recipient) => {
-    if (recipient.organizationId !== options.config.organizationId) return false;
-    if (!recipient.categories.includes(options.category)) return false;
-    if (
-      recipient.employeeIds.length > 0 &&
-      !recipient.employeeIds.includes(options.employee.employeeId)
-    ) {
-      return false;
-    }
-    if (recipient.teams.length > 0 && !recipient.teams.includes(options.employee.team ?? "")) {
-      return false;
-    }
-    if (
-      recipient.departments.length > 0 &&
-      !recipient.departments.includes(options.employee.department ?? "")
-    ) {
-      return false;
-    }
-    return true;
-  });
+  const matches = matchingNotificationRecipients(options);
 
   for (const recipient of matches) {
-    const channel =
-      effective.directionChannel === "none" ? "none" : recipient.channel;
+    const channel = effectiveRecipientChannel(effective.directionChannel, recipient.channel);
     if (channel === "none") continue;
     people.push({
       name: recipient.name,
@@ -553,11 +581,17 @@ export function previewRecipients(options: {
           item.organizationId === options.config.organizationId
       );
       if (backup) {
-        people.push({
-          name: backup.name,
-          channel: backup.channel,
-          role: "backup",
-        });
+        const backupChannel = effectiveRecipientChannel(
+          effective.directionChannel,
+          backup.channel
+        );
+        if (backupChannel !== "none") {
+          people.push({
+            name: backup.name,
+            channel: backupChannel,
+            role: "backup",
+          });
+        }
       }
     }
   }

@@ -11,6 +11,7 @@ import {
   coverageSummary,
   decideNotification,
   defaultNotificationCenterConfig,
+  directionSmsRecipients,
   employeeCovered,
   estimateSmsSegments,
   isInsideSmsWindow,
@@ -163,6 +164,73 @@ describe("premium notification policy", () => {
       "Dominic Légaré",
     ]);
     expect(preview.directionSms).toBe(true);
+  });
+
+  it("does not announce a text when direction stays in HORORA", () => {
+    const config = defaultNotificationCenterConfig(ORG);
+    config.recipients = [
+      {
+        id: "yves",
+        name: "Yves",
+        organizationId: ORG,
+        employeeId: 4,
+        categories: ["missing_exit"],
+        channel: "sms_immediate",
+        employeeIds: [21],
+        teams: [],
+        departments: [],
+        backupRecipientId: null,
+        canApprove: false,
+      },
+    ];
+    const preview = previewRecipients({
+      config,
+      employee: employee(),
+      category: "missing_exit",
+    });
+    expect(preview.people.find((person) => person.name === "Yves")?.channel).toBe("horora");
+    expect(preview.directionSms).toBe(false);
+    expect(directionSmsRecipients({ config, employee: employee(), category: "missing_exit" })).toEqual(
+      []
+    );
+  });
+
+  it("selects every matching manager for a direction text", () => {
+    const config = defaultNotificationCenterConfig(ORG);
+    config.categories.missing_exit.directionChannel = "sms_immediate";
+    config.recipients = [
+      {
+        id: "one",
+        name: "Un",
+        organizationId: ORG,
+        employeeId: 4,
+        categories: ["missing_exit"],
+        channel: "sms_immediate",
+        employeeIds: [21],
+        teams: [],
+        departments: [],
+        backupRecipientId: null,
+        canApprove: false,
+      },
+      {
+        id: "two",
+        name: "Deux",
+        organizationId: ORG,
+        employeeId: 8,
+        categories: ["missing_exit"],
+        channel: "sms_immediate",
+        employeeIds: [21],
+        teams: [],
+        departments: [],
+        backupRecipientId: null,
+        canApprove: false,
+      },
+    ];
+    expect(
+      directionSmsRecipients({ config, employee: employee(), category: "missing_exit" }).map(
+        (recipient) => recipient.id
+      )
+    ).toEqual(["one", "two"]);
   });
 
   it("keeps the alert in HORORA when no direction recipient is configured", () => {
