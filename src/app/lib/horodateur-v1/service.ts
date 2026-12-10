@@ -52,6 +52,18 @@ import {
   resolveMissingPunchEscalationMinutes,
   type AutoMissingExpectedPunchEventType,
 } from "@/app/lib/horodateur-expected-punch-missing.shared";
+import { isInteractivePunchEvent } from "@/app/lib/horodateur-premium-2027/interactive-choices.shared";
+import {
+  listNotificationEmployees,
+  loadNotificationCenter,
+} from "@/app/lib/horodateur-premium-2027/notification-center.server";
+import {
+  categoryForPunchEvent,
+  HORORA_SMS_CATCHUP_MAX_MINUTES,
+  minutesAfterScheduled,
+  resolveEffectiveAlert,
+} from "@/app/lib/horodateur-premium-2027/notification-policy.shared";
+import { createSmsActionLink } from "@/app/lib/horodateur-premium-2027/sms-action.server";
 import type { AppRole } from "@/app/lib/auth/roles";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 import { normalizePhoneToTwilioE164 } from "@/app/lib/timeclock-api.shared";
@@ -2032,8 +2044,12 @@ export async function processExpectedPunchSmsNotifications(options?: {
       | "already_notified"
       | "no_morning_punch_in"
       | "sms_sent"
-      | "sms_failed";
+      | "sms_failed"
+      | "too_late_no_catchup"
+      | "rule_disabled";
   }> = [];
+  const centerByOrganization = new Map<string, Awaited<ReturnType<typeof loadNotificationCenter>>>();
+  const peopleByOrganization = new Map<string, Awaited<ReturnType<typeof listNotificationEmployees>>>();
 
   for (const employee of employees) {
     if (!employee.active) continue;
@@ -2069,8 +2085,18 @@ export async function processExpectedPunchSmsNotifications(options?: {
       }
 
       const delayMinutes = resolveExpectedPunchDelayMinutes(expected.eventType, escalation);
+      const elapsedMinutes = minutesAfterScheduled(currentMinutes, expected.scheduledMinutes);
 
-      if (currentMinutes < expected.scheduledMinutes + delayMinutes) {
+      if (elapsedMinutes < delayMinutes) {
+        continue;
+      }
+
+      if (elapsedMinutes > delayMinutes + HORORA_SMS_CATCHUP_MAX_MINUTES) {
+        processed.push({
+          employeeId: employee.employeeId,
+          eventType: expected.eventType,
+          status: "too_late_no_catchup",
+        });
         continue;
       }
 
@@ -2110,6 +2136,38 @@ export async function processExpectedPunchSmsNotifications(options?: {
           status: "employee_sms_disabled",
         });
         continue;
+      }
+
+      if (employee.organizationId) {
+        let center = centerByOrganization.get(employee.organizationId);
+        if (!center) {
+          center = await loadNotificationCenter(employee.organizationId);
+          centerByOrganization.set(employee.organizationId, center);
+        }
+        if (center.persisted) {
+          let people = peopleByOrganization.get(employee.organizationId);
+          if (!people) {
+            people = await listNotificationEmployees(employee.organizationId);
+            peopleByOrganization.set(employee.organizationId, people);
+          }
+          const person = people.find((item) => item.employeeId === employee.employeeId);
+          const category = categoryForPunchEvent(expected.eventType, "missing");
+          if (category && person) {
+            const effective = resolveEffectiveAlert({
+              config: center.config,
+              employee: { ...person, organizationId: employee.organizationId },
+              category,
+            });
+            if (!effective.employeeSms) {
+              processed.push({
+                employeeId: employee.employeeId,
+                eventType: expected.eventType,
+                status: "rule_disabled",
+              });
+              continue;
+            }
+          }
+        }
       }
 
       if (!employeeWantsPunchSmsForEvent(employee, expected.eventType)) {
@@ -2157,7 +2215,9 @@ export async function processExpectedPunchSmsNotifications(options?: {
           });
           continue;
         }
-      } else if (existingEvents.some((item) => item.event_type === expected.eventType)) {
+      } else if (
+        existingEvents.some((item) => countsAsRealExpectedPunch(item, expected.eventType))
+      ) {
         console.info("[horodateur-expected-punch-sms] skip", {
           ...logBase,
           reason: "already_punched",
@@ -2188,12 +2248,27 @@ export async function processExpectedPunchSmsNotifications(options?: {
         continue;
       }
 
+      const secureLink =
+        employee.organizationId && isInteractivePunchEvent(expected.eventType)
+        ? await createSmsActionLink({
+            organizationId: employee.organizationId,
+            employeeId: employee.employeeId,
+            audience: "employee",
+            recipientRef: String(employee.employeeId),
+            eventType: expected.eventType,
+            workDate,
+            scheduledLabel: expected.scheduledLabel,
+            ttlMinutes: 12 * 60,
+          })
+        : null;
+
       const sms = await notifyEmployeeExpectedPunchSms({
         employeeId: employee.employeeId,
         phoneRaw: employee.phoneNumber,
         eventType: expected.eventType,
         scheduledTimeLabel: expected.scheduledLabel,
         preferenceEnabled: true,
+        secureLink,
       });
 
       const logAttemptAt = new Date().toISOString();
@@ -2215,6 +2290,8 @@ export async function processExpectedPunchSmsNotifications(options?: {
           phone_present: true,
           sms_skipped: sms.skipped,
           sms_reason: sms.reason ?? null,
+          delivery_status: sms.sent ? "accepted" : sms.skipped ? "skipped" : "failed",
+          provider_sid: sms.providerSid ?? null,
         },
         sentAt: sms.sent ? logAttemptAt : null,
       });

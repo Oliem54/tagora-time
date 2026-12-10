@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isHorodateurInternalJobAuthorized } from "@/app/lib/internal-horodateur-cron-auth";
+import { processPremiumPunchSms } from "@/app/lib/horodateur-premium-2027/premium-sms.server";
 import {
   processExpectedPunchSmsNotifications,
   processLateEmployeeNotifications,
@@ -16,11 +17,13 @@ async function run(req: NextRequest) {
   const expectedPunchSms = await processExpectedPunchSmsNotifications();
   const lateness = await processLateEmployeeNotifications();
   const missingExpectedPunch = await processMissingExpectedPunchEscalation();
+  const premiumSms = await processPremiumPunchSms();
   return NextResponse.json({
     success: true,
     lateness,
     expectedPunchSms,
     missingExpectedPunch,
+    premiumSms,
   });
 }
 

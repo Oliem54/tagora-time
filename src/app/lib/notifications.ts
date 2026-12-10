@@ -989,6 +989,7 @@ type EmployeePunchSmsResult = {
   skipped: boolean;
   reason: string | null;
   recipient: string | null;
+  providerSid?: string | null;
 };
 
 type EmployeeExpectedPunchSmsResult = EmployeePunchSmsResult;
@@ -1100,6 +1101,7 @@ export async function notifyEmployeeExpectedPunchSms(payload: {
     | "quart_fin";
   scheduledTimeLabel: string;
   preferenceEnabled: boolean;
+  secureLink?: string | null;
 }): Promise<EmployeeExpectedPunchSmsResult> {
   const phoneE164 = normalizePhoneToTwilioE164(payload.phoneRaw);
   const hasPhone = Boolean(phoneE164);
@@ -1110,9 +1112,9 @@ export async function notifyEmployeeExpectedPunchSms(payload: {
    * APP_PUBLIC_BASE_URL / VERCEL_URL ne résolvent rien, on tombe sur un
    * message texte clair sans lien (jamais d'URL relative dans un SMS).
    */
-  const deepLink = buildEmployeePunchUrl(payload.eventType);
+  const deepLink = payload.secureLink?.trim() || buildEmployeePunchUrl(payload.eventType);
   const maybeLinkSuffix = deepLink
-    ? ` Punche ici : ${deepLink}`
+    ? ` Répondre ici : ${deepLink}`
     : " Ouvre l'application TAGORA Time.";
 
   const logBase = {
@@ -1192,6 +1194,7 @@ export async function notifyEmployeeExpectedPunchSms(payload: {
     skipped: result.skipped,
     reason: result.reason,
     recipient: result.recipient,
+    providerSid: result.providerSid ?? null,
   };
 }
 
@@ -1210,6 +1213,8 @@ export async function sendSmsToPhone(payload: {
       skipped: true,
       reason: "sms_recipient_missing",
       recipient: null,
+      providerSid: null,
+      deliveryStatus: "skipped" as const,
     } as const;
   }
 
@@ -1219,6 +1224,8 @@ export async function sendSmsToPhone(payload: {
       skipped: true,
       reason: "sms_not_configured",
       recipient: normalizedPhone,
+      providerSid: null,
+      deliveryStatus: "skipped" as const,
     } as const;
   }
 
@@ -1248,11 +1255,16 @@ export async function sendSmsToPhone(payload: {
       throw new Error(`Twilio SMS failed: ${errorText}`);
     }
 
+    const payloadJson = (await response.json().catch(() => null)) as { sid?: unknown } | null;
+    const providerSid = typeof payloadJson?.sid === "string" ? payloadJson.sid : null;
+
     return {
       sent: true,
       skipped: false,
       reason: null,
       recipient: normalizedPhone,
+      providerSid,
+      deliveryStatus: "accepted" as const,
     } as const;
   } catch (error) {
     console.error(DIRECTION_ALERT_LOG_PREFIX, "employee_sms_send_failure", {
@@ -1265,6 +1277,8 @@ export async function sendSmsToPhone(payload: {
       skipped: false,
       reason: error instanceof Error ? error.message : "employee_sms_send_failed",
       recipient: normalizedPhone,
+      providerSid: null,
+      deliveryStatus: "failed" as const,
     } as const;
   }
 }

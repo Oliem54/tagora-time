@@ -5,6 +5,7 @@ import {
   Clock3,
   FileSpreadsheet,
   LayoutDashboard,
+  Bell,
   Users,
   UserCog,
   UserRound,
@@ -24,7 +25,8 @@ export type HororaNavId =
   | "effectifs"
   | "comptes"
   | "employes"
-  | "utilisateurs";
+  | "utilisateurs"
+  | "notifications";
 
 export type HororaNavItem = {
   id: HororaNavId;
@@ -57,6 +59,7 @@ const ADMIN_NAV: HororaNavItem[] = [
   { id: "paie", href: "/direction/horodateur/rapport-comptable", label: "Rapport comptable", icon: Wallet },
   { id: "employes", href: "/direction/ressources/employes", label: "Employés", icon: Users },
   { id: "utilisateurs", href: "/admin/utilisateurs", label: "Utilisateurs", icon: UserCog },
+  { id: "notifications", href: "/admin/notifications", label: "Notifications & SMS", icon: Bell },
   { id: "comptes", href: "/direction/demandes-comptes", label: "Comptes", icon: UserRound },
 ];
 
