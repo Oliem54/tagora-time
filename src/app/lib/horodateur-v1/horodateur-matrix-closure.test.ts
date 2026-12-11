@@ -286,6 +286,38 @@ describe("employee matrix — GPS", () => {
     expect(messageForHorodateurPunchGpsServerCode("GPS_REQUIRED")).toContain("Position GPS requise");
   });
 
+  it("clears GPS_NOT_CONFIGURED once the company zone exists", () => {
+    const latitude = 46.835921;
+    const longitude = -71.604072;
+    const empty = evaluateWebPunchGpsAgainstLoadedBases({
+      latitude,
+      longitude,
+      bases: [],
+    });
+    expect(empty).toMatchObject({ ok: false, code: "GPS_NOT_CONFIGURED" });
+
+    const inside = evaluateWebPunchGpsAgainstLoadedBases({
+      latitude,
+      longitude,
+      bases: [
+        {
+          id: "titan-fossambault",
+          nom: "Titan Produits Industriels — Fossambault",
+          adresse: "4290, route de Fossambault",
+          latitude,
+          longitude,
+          rayon_m: 200,
+        },
+      ],
+    });
+    expect(inside).toMatchObject({
+      ok: true,
+      zoneValidated: true,
+      matchedBaseId: "titan-fossambault",
+      gpsBasesConfigured: true,
+    });
+  });
+
   it("rejects a position outside the authorized zone", () => {
     const result = evaluateWebPunchGpsAgainstLoadedBases({
       latitude: 45.6,

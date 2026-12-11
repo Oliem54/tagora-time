@@ -5,6 +5,9 @@ import { BookOpen, EyeOff, KeyRound, Shield, UserCheck, Users } from "lucide-rea
 import AdminCommissionsNavigation from "@/app/components/admin/AdminCommissionsNavigation";
 import AdminCommissionsMetricCard from "@/app/components/admin/AdminCommissionsMetricCard";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import HororaAppShell from "@/app/components/horora/HororaAppShell";
 import AppCard from "@/app/components/ui/AppCard";
 import SectionCard from "@/app/components/ui/SectionCard";
@@ -212,6 +215,7 @@ export default function AdminCommissionBookAccessClient() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [actionKey, setActionKey] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<HororaActionConfirmState | null>(null);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error" | null>(null);
   const [grants, setGrants] = useState<GrantRecord[]>([]);
@@ -391,16 +395,29 @@ export default function AdminCommissionBookAccessClient() {
     await loadData();
   }
 
+  function requestRevokeGrant(grant: GrantRecord) {
+    if (!isCommissionBookGrantId(grant.id)) {
+      setMessage("Identifiant de grant invalide.");
+      setMessageType("error");
+      return;
+    }
+    const viewer = viewerDirectory.get(grant.viewer_user_id);
+    const person = viewer?.fullName ?? "Cette personne";
+    const book = grant.owner_chauffeur_label ?? "ce livre";
+    setPendingAction({
+      title: "Révoquer l'accès au livre",
+      detail: `${person} ne pourra plus consulter « ${book} ». Un accès déjà retiré n'est pas restauré.`,
+      confirmLabel: "Révoquer l'accès",
+      run: () => handleRevokeGrant(grant.id),
+    });
+  }
+
   async function handleRevokeGrant(grantId: string) {
     if (!isCommissionBookGrantId(grantId)) {
       setMessage("Identifiant de grant invalide.");
       setMessageType("error");
       return;
     }
-    const confirmed = window.confirm(
-      "Retirer cet accès au livre ? La personne ne pourra plus le consulter. Aucun accès déjà retiré n'est restauré."
-    );
-    if (!confirmed) return;
 
     setActionKey(grantId);
     setMessage("");
@@ -460,6 +477,16 @@ export default function AdminCommissionBookAccessClient() {
       <AdminCommissionsNavigation variant="acces-direction" />
 
       {message && messageType ? <FeedbackMessage message={message} type={messageType} /> : null}
+      <HororaActionConfirm
+        request={pendingAction}
+        busy={actionKey !== null}
+        onCancel={() => setPendingAction(null)}
+        onConfirm={() => {
+          const run = pendingAction?.run;
+          setPendingAction(null);
+          if (run) void run();
+        }}
+      />
 
       <div className="admin-commissions-metric-grid">
         <AdminCommissionsMetricCard
@@ -694,7 +721,7 @@ export default function AdminCommissionBookAccessClient() {
                               type="button"
                               className="tagora-dark-outline-action admin-grants-revoke-btn"
                               disabled={actionKey === grant.id}
-                              onClick={() => void handleRevokeGrant(grant.id)}
+                              onClick={() => requestRevokeGrant(grant)}
                             >
                               {actionKey === grant.id ? "Révocation..." : "Révoquer"}
                             </button>
@@ -736,7 +763,7 @@ export default function AdminCommissionBookAccessClient() {
                         type="button"
                         className="tagora-dark-outline-action admin-grants-revoke-btn"
                         disabled={actionKey === grant.id}
-                        onClick={() => void handleRevokeGrant(grant.id)}
+                        onClick={() => requestRevokeGrant(grant)}
                       >
                         {actionKey === grant.id ? "Révocation..." : "Révoquer l'accès"}
                       </button>

@@ -870,6 +870,32 @@
   gap: var(--horora-space-5, 24px);
 }
 
+.horora-action-confirm {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--horora-color-neutral-border, #e3e6ec);
+  border-left: 4px solid var(--horora-color-accent, #1f79e0);
+  border-radius: 16px;
+  background: var(--horora-color-surface-light, #fff);
+}
+
+.horora-action-confirm h2,
+.horora-action-confirm p {
+  margin: 0;
+}
+
+.horora-action-confirm p {
+  color: var(--horora-color-text-muted, #5c6570);
+}
+
+.horora-action-confirm div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .horora-today-hero {
   display: grid;
   gap: 8px;

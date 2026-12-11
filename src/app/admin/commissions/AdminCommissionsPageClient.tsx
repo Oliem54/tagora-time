@@ -7,6 +7,9 @@ import FeedbackMessage from "@/app/components/FeedbackMessage";
 import AdminCommissionSalesLedger from "@/app/admin/commissions/AdminCommissionSalesLedger";
 import AdminCommissionsNavigation from "@/app/components/admin/AdminCommissionsNavigation";
 import AdminCommissionsMetricCard from "@/app/components/admin/AdminCommissionsMetricCard";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import HororaAppShell from "@/app/components/horora/HororaAppShell";
 import SectionCard from "@/app/components/ui/SectionCard";
 import AppCard from "@/app/components/ui/AppCard";
@@ -105,6 +108,7 @@ export default function AdminCommissionsPageClient() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [createForm, setCreateForm] = useState<CreateFormState>(() => emptyForm());
   const [actionKey, setActionKey] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<HororaActionConfirmState | null>(null);
   const [ledgerObjectiveId, setLedgerObjectiveId] = useState<string | null>(null);
   const [editor, setEditor] = useState<
     | { mode: "title"; objectiveId: string; value: string }
@@ -405,11 +409,17 @@ export default function AdminCommissionsPageClient() {
     }
   }
 
-  async function cancelObjective(objectiveId: string) {
-    if (!window.confirm("Annuler cet objectif et les commissions estimees / a valider associees ?")) {
-      return;
-    }
+  function requestCancelObjective(objectiveId: string) {
+    const objective = objectives.find((item) => item.id === objectiveId);
+    setPendingAction({
+      title: "Annuler l'objectif",
+      detail: `« ${objective?.title ?? "Cet objectif"} » et les commissions estimées ou à valider associées seront annulés.`,
+      confirmLabel: "Annuler l'objectif",
+      run: () => cancelObjective(objectiveId),
+    });
+  }
 
+  async function cancelObjective(objectiveId: string) {
     setActionKey(`cancel:${objectiveId}`);
     try {
       const res = await commissionsFetch(`/api/direction/commissions/objectives/${objectiveId}`, {
@@ -428,12 +438,17 @@ export default function AdminCommissionsPageClient() {
     }
   }
 
-  async function recalculateObjective(objectiveId: string) {
+  function requestRecalculateObjective(objectiveId: string) {
     const objective = objectives.find((item) => item.id === objectiveId);
-    const confirmed = window.confirm(
-      `Recalculer les commissions de « ${objective?.title ?? "cet objectif"} » ? Les montants suivront les règles déjà enregistrées.`
-    );
-    if (!confirmed) return;
+    setPendingAction({
+      title: "Recalculer les commissions",
+      detail: `Les montants de « ${objective?.title ?? "cet objectif"} » suivront les règles déjà enregistrées. Aucune formule n'est modifiée.`,
+      confirmLabel: "Recalculer",
+      run: () => recalculateObjective(objectiveId),
+    });
+  }
+
+  async function recalculateObjective(objectiveId: string) {
     setActionKey(`recalc:${objectiveId}`);
     try {
       const res = await commissionsFetch(
@@ -480,18 +495,32 @@ export default function AdminCommissionsPageClient() {
     }
   }
 
-  async function patchEntry(entryId: string, action: "validate" | "pay" | "cancel") {
-    const entry = entries.find((item) => item.id === entryId);
-    if (action === "pay" || action === "cancel") {
-      const amount = entry ? formatCad(entry.calculated_amount) : "ce montant";
-      const label = entry?.label ?? "cette commission";
-      const confirmed = window.confirm(
-        action === "pay"
-          ? `Déclarer « ${label} » (${amount}) comme payée ? Cela change le statut dans HORORA. Ce n'est pas un virement.`
-          : `Annuler la commission « ${label} » (${amount}) ?`
-      );
-      if (!confirmed) return;
+  function requestEntryAction(entryId: string, action: "validate" | "pay" | "cancel") {
+    if (action === "validate") {
+      void patchEntry(entryId, action);
+      return;
     }
+    const entry = entries.find((item) => item.id === entryId);
+    const amount = entry ? formatCad(entry.calculated_amount) : "ce montant";
+    const label = entry?.label ?? "cette commission";
+    setPendingAction(
+      action === "pay"
+        ? {
+            title: "Déclarer la commission payée",
+            detail: `« ${label} » (${amount}) passera au statut payé dans HORORA. Ce n'est pas un virement.`,
+            confirmLabel: "Déclarer payée",
+            run: () => patchEntry(entryId, action),
+          }
+        : {
+            title: "Annuler la commission",
+            detail: `« ${label} » (${amount}) sera annulée.`,
+            confirmLabel: "Annuler la commission",
+            run: () => patchEntry(entryId, action),
+          }
+    );
+  }
+
+  async function patchEntry(entryId: string, action: "validate" | "pay" | "cancel") {
     setActionKey(`${action}:${entryId}`);
     try {
       const res = await commissionsFetch(`/api/direction/commissions/entries/${entryId}`, {
@@ -530,6 +559,16 @@ export default function AdminCommissionsPageClient() {
       <AdminCommissionsNavigation variant="commissions" />
 
       {message && messageType ? <FeedbackMessage message={message} type={messageType} /> : null}
+      <HororaActionConfirm
+        request={pendingAction}
+        busy={actionKey !== null}
+        onCancel={() => setPendingAction(null)}
+        onConfirm={() => {
+          const run = pendingAction?.run;
+          setPendingAction(null);
+          if (run) void run();
+        }}
+      />
 
       <Link href="/admin/commissions/acces-direction" className="admin-commissions-access-link">
         <AppCard tone="elevated" className="admin-commissions-access-card">
@@ -981,7 +1020,7 @@ export default function AdminCommissionsPageClient() {
                         type="button"
                         className="tagora-dark-outline-action"
                         disabled={actionKey != null}
-                        onClick={() => void recalculateObjective(objective.id)}
+                        onClick={() => requestRecalculateObjective(objective.id)}
                       >
                         Recalculer
                       </button>
@@ -990,7 +1029,7 @@ export default function AdminCommissionsPageClient() {
                           type="button"
                           className="tagora-dark-outline-action"
                           disabled={actionKey != null}
-                          onClick={() => void cancelObjective(objective.id)}
+                          onClick={() => requestCancelObjective(objective.id)}
                         >
                           Annuler objectif
                         </button>
@@ -1069,7 +1108,7 @@ export default function AdminCommissionsPageClient() {
                         type="button"
                         className="tagora-dark-action"
                         disabled={actionKey != null}
-                        onClick={() => void patchEntry(entry.id, "pay")}
+                        onClick={() => requestEntryAction(entry.id, "pay")}
                       >
                         Marquer payee
                       </button>
@@ -1079,7 +1118,7 @@ export default function AdminCommissionsPageClient() {
                         type="button"
                         className="tagora-dark-outline-action"
                         disabled={actionKey != null}
-                        onClick={() => void patchEntry(entry.id, "cancel")}
+                        onClick={() => requestEntryAction(entry.id, "cancel")}
                       >
                         Annuler
                       </button>
