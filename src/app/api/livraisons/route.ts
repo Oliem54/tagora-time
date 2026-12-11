@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
-import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { loadAuthorizedWriteCompanies } from "@/app/lib/livraisons/session-company-scope.server";
 import { resolveAuthorizedWriteCompany } from "@/app/lib/livraisons/session-company-scope.shared";
 import { buildCreateStamp } from "@/app/lib/livraisons/audit-stamp.server";
 import { DEFAULT_RAMASSAGE_PICKUP_ADDRESS } from "@/app/lib/livraisons/ramassage-defaults.server";
@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
   const blocked = localE2eRefuseExternalWrite(req);
   if (blocked) return blocked;
   try {
-    const { user, role } = await getAuthenticatedRequestUser(req);
+    const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
 
     if (!user) {
       return NextResponse.json(
@@ -139,7 +139,7 @@ export async function POST(req: NextRequest) {
 
     const body = (await req.json()) as LivraisonCreatePayload;
 
-    const sessionCompanies = recordedCompaniesForUser(user);
+    const sessionCompanies = await loadAuthorizedWriteCompanies(user, organizationId);
     const companyDecision = resolveAuthorizedWriteCompany(sessionCompanies, asText(body.company_context));
     if (!companyDecision.ok) {
       return NextResponse.json(

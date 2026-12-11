@@ -1,16 +1,14 @@
 "use client";
 
-import { type FormEvent, ChangeEvent, useMemo, useState } from "react";
+import { type FormEvent, ChangeEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import HeaderTagora from "@/app/components/HeaderTagora";
-import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
-import { getCompanyLabel } from "@/app/lib/account-requests.shared";
+import { getCompanyLabel, type AccountRequestCompany } from "@/app/lib/account-requests.shared";
 import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 
 export default function NewDirectionTerrainFolderPage() {
   const router = useRouter();
-  const { companyAccess } = useCurrentAccess();
-  const authorizedCompanies = companyAccess.allowedCompanies;
+  const [authorizedCompanies, setAuthorizedCompanies] = useState<AccountRequestCompany[]>([]);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -20,6 +18,24 @@ export default function NewDirectionTerrainFolderPage() {
     const files = Array.from(event.target.files || []);
     setSelectedFiles(files);
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/direction/sorties-terrain", hororaNexusSessionRequestInit())
+      .then(async (response) => {
+        const payload = (await response.json().catch(() => ({}))) as { companies?: string[] };
+        if (cancelled || !response.ok) return;
+        const companies = (payload.companies ?? []).filter(
+          (company): company is AccountRequestCompany =>
+            company === "oliem_solutions" || company === "titan_produits_industriels"
+        );
+        setAuthorizedCompanies(companies);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function handleAudioChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;

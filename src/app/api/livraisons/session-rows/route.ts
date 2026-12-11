@@ -3,7 +3,10 @@ import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { getChauffeurIdForAuthUser } from "@/app/lib/app-alerts-dual-write.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
-import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import {
+  loadAuthorizedWriteCompanies,
+  recordedCompaniesForUser,
+} from "@/app/lib/livraisons/session-company-scope.server";
 import {
   browserCompanyIsRejected,
   deliveryCompanyDenied,
@@ -158,7 +161,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const blocked = localE2eRefuseExternalWrite(req);
   if (blocked) return blocked;
-  const { user, role } = await getAuthenticatedRequestUser(req);
+  const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
   if (!user) {
     return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
   }
@@ -170,7 +173,7 @@ export async function POST(req: NextRequest) {
   }
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const action = body.action === "update" ? "update" : body.action === "create" ? "create" : "";
-  const companies = recordedCompaniesForUser(user);
+  const companies = await loadAuthorizedWriteCompanies(user, organizationId);
   const supabase = createAdminSupabaseClient();
 
   if (action === "update") {

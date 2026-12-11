@@ -2,15 +2,37 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { getChauffeurIdForAuthUser } from "@/app/lib/app-alerts-dual-write.server";
-import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { loadAuthorizedWriteCompanies } from "@/app/lib/livraisons/session-company-scope.server";
 import { resolveAuthorizedWriteCompany } from "@/app/lib/livraisons/session-company-scope.shared";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
+export async function GET(req: NextRequest) {
+  try {
+    const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
+    if (!user) {
+      return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
+    }
+    if (role !== "direction" && role !== "admin") {
+      return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
+    }
+    if (!hasUserPermission(user, "terrain", role)) {
+      return NextResponse.json({ error: "Permission terrain requise." }, { status: 403 });
+    }
+    const companies = await loadAuthorizedWriteCompanies(user, organizationId);
+    return NextResponse.json({ companies });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Erreur serveur." },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const { user, role } = await getAuthenticatedRequestUser(req);
+    const { user, role, organizationId } = await getAuthenticatedRequestUser(req);
     if (!user) {
       return NextResponse.json({ error: "Authentification requise." }, { status: 401 });
     }
@@ -34,7 +56,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Client et date de sortie requis." }, { status: 400 });
     }
     const companyDecision = resolveAuthorizedWriteCompany(
-      recordedCompaniesForUser(user),
+      await loadAuthorizedWriteCompanies(user, organizationId),
       typeof body?.company_context === "string" ? body.company_context : ""
     );
     if (!companyDecision.ok) {
