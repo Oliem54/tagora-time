@@ -1218,6 +1218,7 @@ export async function sendSmsToPhone(payload: {
 
   const transport = smsLiveTransportDecision({
     vercelEnv: process.env.VERCEL_ENV,
+    vercelProjectId: process.env.VERCEL_PROJECT_ID,
     transport: process.env.HORORA_SMS_TRANSPORT,
   });
   if (!transport.allow) {

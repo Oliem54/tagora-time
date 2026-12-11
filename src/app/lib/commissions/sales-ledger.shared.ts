@@ -188,16 +188,28 @@ function parseNumber(value: string) {
   return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
+export type CommissionSalesCsvLineError = {
+  line: number;
+  message: string;
+};
+
 export function parseCommissionSalesCsv(
   text: string
-): { ok: true; rows: ParsedSaleCsvRow[] } | { ok: false; error: string } {
+):
+  | { ok: true; rows: ParsedSaleCsvRow[]; lineErrors: [] }
+  | {
+      ok: false;
+      error: string;
+      rows: ParsedSaleCsvRow[];
+      lineErrors: CommissionSalesCsvLineError[];
+    } {
   const lines = text
     .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
   if (lines.length === 0) {
-    return { ok: false, error: "Le fichier de ventes est vide." };
+    return { ok: false, error: "Le fichier de ventes est vide.", rows: [], lineErrors: [] };
   }
 
   const delimiter = detectDelimiter(lines[0]);
@@ -208,10 +220,11 @@ export function parseCommissionSalesCsv(
     : ["date", "reference", "libelle", "montant", "nombre", "notes"];
   const dataLines = hasHeader ? lines.slice(1) : lines;
   if (dataLines.length === 0) {
-    return { ok: false, error: "Aucune ligne de vente a importer." };
+    return { ok: false, error: "Aucune ligne de vente a importer.", rows: [], lineErrors: [] };
   }
 
   const rows: ParsedSaleCsvRow[] = [];
+  const lineErrors: CommissionSalesCsvLineError[] = [];
   const references = new Set<string>();
   for (let index = 0; index < dataLines.length; index += 1) {
     const cells = dataLines[index].split(delimiter).map((cell) => cell.trim());
@@ -237,32 +250,42 @@ export function parseCommissionSalesCsv(
       salesCount: record.salesCount ?? 0,
       notes: record.notes ?? null,
     };
+    const line = index + (hasHeader ? 2 : 1);
+    const problems: string[] = [];
     if (!Number.isFinite(row.amount) || !Number.isFinite(row.salesCount)) {
-      return { ok: false, error: `Ligne ${index + 1}: montant ou nombre invalide.` };
+      problems.push("montant ou nombre invalide");
     }
     if (!ISO_DATE.test(row.saleDate) || !row.label.trim()) {
-      return { ok: false, error: `Ligne ${index + 1}: date et libelle sont requis.` };
+      problems.push("date et libellé requis");
     }
     if (row.amount < 0 || row.salesCount < 0) {
-      return {
-        ok: false,
-        error: `Ligne ${index + 1}: l'import n'accepte que des ventes positives.`,
-      };
+      problems.push("l'import n'accepte que des ventes positives");
     }
-    if (row.amount <= 0 && row.salesCount <= 0) {
-      return { ok: false, error: `Ligne ${index + 1}: indiquez un montant ou un nombre.` };
+    if (problems.length === 0 && row.amount <= 0 && row.salesCount <= 0) {
+      problems.push("indiquez un montant ou un nombre");
     }
     const reference = row.reference?.trim().toLowerCase() || null;
-    if (reference) {
-      if (references.has(reference)) {
-        return { ok: false, error: `Reference en double dans le fichier: ${row.reference}.` };
-      }
-      references.add(reference);
+    if (reference && references.has(reference)) {
+      problems.push(`référence en double : ${row.reference}`);
     }
+    if (problems.length > 0) {
+      lineErrors.push({ line, message: problems.join("; ") });
+      continue;
+    }
+    if (reference) references.add(reference);
     rows.push({ ...row, reference: row.reference?.trim() || null, label: row.label.trim() });
   }
 
-  return { ok: true, rows };
+  if (lineErrors.length > 0) {
+    return {
+      ok: false,
+      error: `${lineErrors.length} ligne(s) à corriger avant l'écriture.`,
+      rows,
+      lineErrors,
+    };
+  }
+
+  return { ok: true, rows, lineErrors: [] };
 }
 
 export type CommissionPayrollExportRow = {

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
 import SectionCard from "@/app/components/ui/SectionCard";
@@ -657,19 +656,14 @@ export default function AlertCenterDirectionClient() {
     const ac = new AbortController();
     (async () => {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (!session?.access_token || cancelled) return;
-        const authHeaders = { Authorization: `Bearer ${session.access_token}` };
         setJournalLoading(true);
         const [sumRes, journalRes] = await Promise.all([
           fetch("/api/direction/alert-center/summary", {
-            headers: authHeaders,
+            credentials: "include",
             signal: ac.signal,
           }),
           fetch(`/api/direction/alert-center/journal?${journalQueryString}`, {
-            headers: authHeaders,
+            credentials: "include",
             signal: ac.signal,
           }),
         ]);
@@ -725,12 +719,8 @@ export default function AlertCenterDirectionClient() {
   }, [phase2TechnicalQueue, journalFilter, journalLoading, journalItems.length]);
 
   const refreshSummary = useCallback(async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session?.access_token) return;
     const sumRes = await fetch("/api/direction/alert-center/summary", {
-      headers: { Authorization: `Bearer ${session.access_token}` },
+      credentials: "include",
     });
     if (sumRes.ok) {
       setSummary((await sumRes.json()) as SummaryPayload);
@@ -738,12 +728,8 @@ export default function AlertCenterDirectionClient() {
   }, []);
 
   const refreshJournalList = useCallback(async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session?.access_token) return;
     const journalRes = await fetch(`/api/direction/alert-center/journal?${journalQueryString}`, {
-      headers: { Authorization: `Bearer ${session.access_token}` },
+      credentials: "include",
     });
     if (journalRes.ok) {
       const j = (await journalRes.json()) as { items?: JournalItem[] };
@@ -758,19 +744,12 @@ export default function AlertCenterDirectionClient() {
 
     try {
       setJournalMutatingId(alertId);
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-
       const res = await fetch(
         `/api/direction/horodateur/exceptions/${encodeURIComponent(exceptionId)}/approve`,
         {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-            "Content-Type": "application/json",
-          },
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({}),
         }
       );
@@ -795,19 +774,12 @@ export default function AlertCenterDirectionClient() {
 
     try {
       setJournalMutatingId(alertId);
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-
       const res = await fetch(
         `/api/direction/horodateur/exceptions/${encodeURIComponent(exceptionId)}/refuse`,
         {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-            "Content-Type": "application/json",
-          },
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reviewNote }),
         }
       );
@@ -827,18 +799,12 @@ export default function AlertCenterDirectionClient() {
   async function patchJournalAction(alertId: string, action: "mark_handled" | "archive" | "cancel") {
     try {
       setJournalMutatingId(alertId);
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
       const res = await fetch(
         `/api/direction/alert-center/journal/${encodeURIComponent(alertId)}`,
         {
           method: "PATCH",
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-            "Content-Type": "application/json",
-          },
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action }),
         }
       );
@@ -867,15 +833,11 @@ export default function AlertCenterDirectionClient() {
     }
     try {
       setJournalMutatingId(alertId);
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
       const res = await fetch(
         `/api/direction/alert-center/journal/${encodeURIComponent(alertId)}`,
         {
           method: "DELETE",
-          headers: { Authorization: `Bearer ${session.access_token}` },
+          credentials: "include",
         }
       );
       if (res.ok) {
@@ -893,16 +855,10 @@ export default function AlertCenterDirectionClient() {
   async function runBulkAction(action: string) {
     try {
       setBulkBusy(action);
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
       const res = await fetch("/api/direction/alert-center/journal/bulk", {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          "Content-Type": "application/json",
-        },
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       });
       if (res.ok) {

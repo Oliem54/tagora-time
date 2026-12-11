@@ -12,7 +12,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import AppCard from "@/app/components/ui/AppCard";
-import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
+import HororaAppShell from "@/app/components/horora/HororaAppShell";
 import FormField from "@/app/components/ui/FormField";
 import PrimaryButton from "@/app/components/ui/PrimaryButton";
 import SecondaryButton from "@/app/components/ui/SecondaryButton";
@@ -335,17 +335,19 @@ export default function GpsBasesAdminClient() {
   }
 
   return (
-    <main className="tagora-app-shell">
-      <div className="tagora-app-content ui-stack-lg">
-        <AuthenticatedPageHeader
-          title="Bases GPS"
-          actions={
-            <SecondaryButton onClick={() => void loadBases()}>
-              <RefreshCw size={16} />
-              <span>Actualiser</span>
-            </SecondaryButton>
-          }
-        />
+    <HororaAppShell
+      workspace="direction"
+      active="ressources"
+      title="Zones GPS"
+      subtitle="Les zones existantes restent en place. Une création demande encore une confirmation dans le formulaire."
+      primaryAction={
+        <SecondaryButton onClick={() => void loadBases()}>
+          <RefreshCw size={16} />
+          <span>Actualiser</span>
+        </SecondaryButton>
+      }
+    >
+      <div className="ui-stack-lg">
 
         {message ? (
           <AppCard
@@ -680,6 +682,6 @@ export default function GpsBasesAdminClient() {
           </div>
         </div>
       </div>
-    </main>
+    </HororaAppShell>
   );
 }

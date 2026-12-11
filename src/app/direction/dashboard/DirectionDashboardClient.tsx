@@ -19,7 +19,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { supabase } from "../../lib/supabase/client";
 import { useCurrentAccess } from "../../hooks/useCurrentAccess";
 import { signOutToSwitchAccount } from "@/app/lib/auth/password-mfa.client";
 import HororaAppShell from "@/app/components/horora/HororaAppShell";
@@ -215,7 +214,6 @@ export default function DirectionDashboardClient() {
   const { user, loading, hasPermission, role, permissions } = useCurrentAccess();
   const [archiveSearch, setArchiveSearch] = useState("");
   const [forceShowLoader, setForceShowLoader] = useState(false);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [pendingAccountRequestsCount, setPendingAccountRequestsCount] = useState(0);
   const [pendingEffectifsScheduleCount, setPendingEffectifsScheduleCount] = useState(0);
   const [alertCenterMeta, setAlertCenterMeta] = useState({
@@ -248,16 +246,7 @@ export default function DirectionDashboardClient() {
   }, [loading, user, router]);
 
   useEffect(() => {
-    const init = async () => {
-      const { data } = await supabase.auth.getSession();
-      setAccessToken(data.session?.access_token ?? null);
-    };
-
-    void init();
-  }, []);
-
-  useEffect(() => {
-    if (!accessToken || !user || loading) {
+    if (!user || loading) {
       return;
     }
 
@@ -278,9 +267,7 @@ export default function DirectionDashboardClient() {
       try {
         const summaryResponse = await fetch("/api/direction/alert-center/summary", {
           method: "GET",
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
+          credentials: "include",
           signal: ac.signal,
         });
 
@@ -322,7 +309,7 @@ export default function DirectionDashboardClient() {
     return () => {
       ac.abort();
     };
-  }, [accessToken, user, role, loading]);
+  }, [user, role, loading]);
 
   const isDirectionCoreRole = role === "admin" || role === "direction";
 

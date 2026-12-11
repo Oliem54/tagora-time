@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { commissionsFetch } from "@/app/lib/commissions/commissions-api.client";
 import { formatCad, type TargetType } from "@/app/lib/commissions/commissions.shared";
-import { parseCommissionSalesCsv, type ParsedSaleCsvRow } from "@/app/lib/commissions/sales-ledger.shared";
+import {
+  parseCommissionSalesCsv,
+  type CommissionSalesCsvLineError,
+  type ParsedSaleCsvRow,
+} from "@/app/lib/commissions/sales-ledger.shared";
 
 type SaleLine = {
   id: string;
@@ -55,6 +59,7 @@ export default function AdminCommissionSalesLedger({
   const [correctsLineId, setCorrectsLineId] = useState("");
   const [csv, setCsv] = useState("");
   const [importPreview, setImportPreview] = useState<ParsedSaleCsvRow[] | null>(null);
+  const [importErrors, setImportErrors] = useState<CommissionSalesCsvLineError[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
@@ -119,25 +124,28 @@ export default function AdminCommissionSalesLedger({
 
   function prepareImport() {
     const parsed = parseCommissionSalesCsv(csv);
-    if (!parsed.ok) {
-      setImportPreview(null);
-      setMessage(parsed.error);
-      return;
-    }
     const known = new Set(
       lines
         .map((line) => line.reference?.trim().toLowerCase())
         .filter((reference): reference is string => Boolean(reference))
     );
-    const duplicate = parsed.rows.find(
-      (row) => row.reference && known.has(row.reference.trim().toLowerCase())
-    );
-    if (duplicate?.reference) {
-      setImportPreview(null);
-      setMessage(`Référence déjà au registre : ${duplicate.reference}.`);
+    const alreadyRecorded = parsed.rows
+      .filter((row) => row.reference && known.has(row.reference.trim().toLowerCase()))
+      .map((row) => ({
+        line: 0,
+        message: `Référence déjà au registre : ${row.reference}.`,
+      }));
+    const lineErrors = parsed.ok ? alreadyRecorded : [...parsed.lineErrors, ...alreadyRecorded];
+    setImportErrors(lineErrors);
+    setImportPreview(lineErrors.length === 0 ? parsed.rows : null);
+    if (!parsed.ok || lineErrors.length > 0) {
+      setMessage(
+        parsed.ok
+          ? `${lineErrors.length} ligne(s) à corriger avant l'écriture.`
+          : parsed.error
+      );
       return;
     }
-    setImportPreview(parsed.rows);
     setMessage(`${parsed.rows.length} vente(s) prête(s). Confirmez avant d'écrire.`);
   }
 
@@ -159,6 +167,7 @@ export default function AdminCommissionSalesLedger({
       if (!response.ok) throw new Error(payload.error || "Import impossible.");
       setCsv("");
       setImportPreview(null);
+      setImportErrors([]);
       setMessage(`${payload.imported ?? 0} vente(s) importée(s).`);
       await load();
       await onSaved();
@@ -214,6 +223,7 @@ export default function AdminCommissionSalesLedger({
                 onChange={(event) => {
                   setCsv(event.target.value);
                   setImportPreview(null);
+                  setImportErrors([]);
                 }}
                 placeholder={"date;reference;libelle;montant;nombre;notes"}
               />
@@ -225,15 +235,45 @@ export default function AdminCommissionSalesLedger({
               >
                 Vérifier le fichier
               </button>
-              {importPreview ? (
+              <p className="ui-text-muted">
+                Modèle : date;reference;libelle;montant;nombre;notes. Cet import écrit des ventes.
+                Un ajustement ou une correction du réalisé se saisit dans Ajustement.
+              </p>
+              {importErrors.length > 0 ? (
                 <ul>
-                  {importPreview.map((row, index) => (
-                    <li key={`${index}-${row.saleDate}-${row.label}`}>
-                      {row.saleDate} · {row.label}
-                      {row.reference ? ` · ${row.reference}` : ""} · {formatCad(row.amount)}
+                  {importErrors.map((error) => (
+                    <li key={`${error.line}-${error.message}`}>
+                      {error.line > 0 ? `Ligne ${error.line} : ` : ""}
+                      {error.message}
                     </li>
                   ))}
                 </ul>
+              ) : null}
+              {importPreview ? (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Type</th>
+                      <th>Date</th>
+                      <th>Référence</th>
+                      <th>Libellé</th>
+                      <th>Montant</th>
+                      <th>Nombre</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {importPreview.map((row, index) => (
+                      <tr key={`${index}-${row.saleDate}-${row.label}`}>
+                        <td>Vente</td>
+                        <td>{row.saleDate}</td>
+                        <td>{row.reference || "—"}</td>
+                        <td>{row.label}</td>
+                        <td>{formatCad(row.amount)}</td>
+                        <td>{row.salesCount}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               ) : null}
               <button
                 type="button"

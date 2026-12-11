@@ -21,7 +21,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import { signOutToSwitchAccount } from "@/app/lib/auth/password-mfa.client";
 import HororaAppShell from "@/app/components/horora/HororaAppShell";
@@ -255,15 +254,8 @@ export default function AdminDashboardClient() {
     const ac = new AbortController();
     (async () => {
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (!session?.access_token || cancelled) {
-          return;
-        }
-        const token = session.access_token;
         const summaryRes = await fetch("/api/direction/alert-center/summary", {
-          headers: { Authorization: `Bearer ${token}` },
+          credentials: "include",
           signal: ac.signal,
         });
 

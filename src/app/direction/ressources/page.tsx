@@ -1,68 +1,52 @@
-import Link from "next/link";
-import { ArrowUpRight, MapPin, Truck, UsersRound, Wrench } from "lucide-react";
-import ModuleTile from "@/app/components/ui/ModuleTile";
-import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
+import HororaAppShell from "@/app/components/horora/HororaAppShell";
+
+const LINKS = [
+  {
+    href: "/direction/ressources/employes",
+    label: "Employés et chauffeurs",
+    detail: "Fiches, activation et horaire de l'équipe.",
+  },
+  {
+    href: "/direction/ressources/vehicules",
+    label: "Véhicules",
+    detail: "Flotte utilisée par les livraisons et le terrain.",
+  },
+  {
+    href: "/direction/ressources/remorques",
+    label: "Remorques",
+    detail: "Parc rattaché aux mêmes opérations.",
+  },
+  {
+    href: "/direction/ressources/bases-gps",
+    label: "Zones GPS",
+    detail: "Bases autorisées pour le pointage. Aucune zone n'est créée depuis cet écran.",
+  },
+];
 
 export default function Page() {
   return (
-    <main className="tagora-app-shell">
-      <div className="tagora-app-content ui-stack-lg" style={{ maxWidth: 1240 }}>
-        <AuthenticatedPageHeader
-          title="Ressources direction"
-          subtitle=""
-        />
-
-        <div className="ui-grid-auto">
-          <ModuleTile
-            title="Employes et chauffeurs"
-            description="Equipe."
-            icon={<UsersRound size={24} strokeWidth={2.1} />}
-            accent="linear-gradient(135deg, rgba(59,130,246,0.16) 0%, rgba(15,41,72,0.08) 100%)"
-            action={
-              <Link href="/direction/ressources/employes" className="tagora-dark-action" style={{ width: "100%", justifyContent: "space-between" }}>
-                <span>Acceder</span>
-                <ArrowUpRight size={16} />
-              </Link>
-            }
-          />
-          <ModuleTile
-            title="Vehicules"
-            description="Flotte."
-            icon={<Truck size={24} strokeWidth={2.1} />}
-            accent="linear-gradient(135deg, rgba(16,185,129,0.18) 0%, rgba(15,41,72,0.08) 100%)"
-            action={
-              <Link href="/direction/ressources/vehicules" className="tagora-dark-outline-action" style={{ width: "100%", justifyContent: "space-between" }}>
-                <span>Acceder</span>
-                <ArrowUpRight size={16} />
-              </Link>
-            }
-          />
-          <ModuleTile
-            title="Remorques"
-            description="Parc."
-            icon={<Wrench size={24} strokeWidth={2.1} />}
-            accent="linear-gradient(135deg, rgba(251,146,60,0.18) 0%, rgba(15,41,72,0.08) 100%)"
-            action={
-              <Link href="/direction/ressources/remorques" className="tagora-dark-outline-action" style={{ width: "100%", justifyContent: "space-between" }}>
-                <span>Acceder</span>
-                <ArrowUpRight size={16} />
-              </Link>
-            }
-          />
-          <ModuleTile
-            title="Bases GPS"
-            description="Georeperes."
-            icon={<MapPin size={24} strokeWidth={2.1} />}
-            accent="linear-gradient(135deg, rgba(14,165,233,0.18) 0%, rgba(15,41,72,0.08) 100%)"
-            action={
-              <Link href="/direction/ressources/bases-gps" className="tagora-dark-outline-action" style={{ width: "100%", justifyContent: "space-between" }}>
-                <span>Acceder</span>
-                <ArrowUpRight size={16} />
-              </Link>
-            }
-          />
-        </div>
-      </div>
-    </main>
+    <HororaAppShell
+      workspace="direction"
+      active="ressources"
+      title="Ressources"
+      subtitle="Employés, flotte et zones GPS restent des parcours distincts."
+    >
+      <section className="horora-today-directory">
+        <header>
+          <h2>Ouvrir une ressource</h2>
+          <p>Les fiches, les véhicules et les zones conservent leurs données actuelles.</p>
+        </header>
+        <ul>
+          {LINKS.map((item) => (
+            <li key={item.href}>
+              <a href={item.href}>
+                <span>{item.label}</span>
+                <small>{item.detail}</small>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </HororaAppShell>
   );
 }

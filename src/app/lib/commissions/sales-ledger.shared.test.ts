@@ -55,6 +55,18 @@ describe("commission sales ledger", () => {
       "date;reference;libelle;montant;nombre;notes\n2026-09-27;FAC-9;Showroom;1200;0;\n2026-09-27;FAC-9;Doublon;10;0;"
     );
     expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.lineErrors.length).toBeGreaterThan(0);
+  });
+
+  it("keeps every CSV line error visible before any write", () => {
+    const parsed = parseCommissionSalesCsv(
+      "date;reference;libelle;montant;nombre;notes\nbad;FAC-1;;10;0;\n2026-09-27;FAC-2;Valide;-5;0;"
+    );
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) {
+      expect(parsed.lineErrors).toHaveLength(2);
+      expect(parsed.rows).toHaveLength(0);
+    }
   });
 
   it("builds a payroll CSV that neutralizes formula injection", () => {

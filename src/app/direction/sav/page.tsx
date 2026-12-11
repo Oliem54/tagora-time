@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import { supabase } from "@/app/lib/supabase/client";
-import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
+import HororaAppShell from "@/app/components/horora/HororaAppShell";
 import SectionCard from "@/app/components/ui/SectionCard";
 import AppCard from "@/app/components/ui/AppCard";
 import InfoRow from "@/app/components/ui/InfoRow";
@@ -58,35 +58,34 @@ export default function DirectionSavPage() {
 
   if (accessLoading || loading) {
     return (
-      <main className="tagora-app-shell">
-        <div className="tagora-app-content">
-          <AuthenticatedPageHeader title="SAV / Help desk" />
-          <SectionCard title="Chargement" subtitle="Tickets en cours." />
-        </div>
-      </main>
+      <HororaAppShell workspace="direction" active="sav" title="SAV" subtitle="Tickets et preuves.">
+        <SectionCard title="Chargement" subtitle="Tickets en cours." />
+      </HororaAppShell>
     );
   }
 
   if (!user || !canUseLivraisons) {
     return (
-      <main className="tagora-app-shell">
-        <div className="tagora-app-content">
-          <AuthenticatedPageHeader title="SAV / Help desk" />
-          <SectionCard title="Acces bloque" subtitle="Permission requise." />
-        </div>
-      </main>
+      <HororaAppShell workspace="direction" active="sav" title="SAV" subtitle="Tickets et preuves.">
+        <SectionCard title="Accès réservé" subtitle="La permission livraisons est requise." />
+      </HororaAppShell>
     );
   }
 
   const selectedCase = cases.find((item) => item.id === selectedCaseId) ?? null;
 
   return (
-    <main className="tagora-app-shell">
-      <div className="tagora-app-content ui-stack-lg">
-        <AuthenticatedPageHeader title="SAV / Help desk" />
-        {feedback ? <SectionCard title="Etat" subtitle={feedback} tone="muted" /> : null}
-
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(280px, 0.95fr) minmax(0, 1.45fr)", gap: "var(--ui-space-5)" }}>
+    <HororaAppShell workspace="direction" active="sav" title="SAV" subtitle="Un ticket, ses preuves, puis le retour à la liste.">
+      <div className="ui-stack-lg">
+        {feedback ? <SectionCard title="Lecture" subtitle={feedback} tone="muted" /> : null}
+        {cases.length === 0 ? (
+          <section className="horora-today-hero">
+            <p className="horora-today-kicker">SAV</p>
+            <h2>Aucun ticket</h2>
+            <p>Les demandes de service apparaîtront ici. Aucune sélection n&apos;est demandée tant que la liste est vide.</p>
+          </section>
+        ) : (
+        <div className="horora-sav-layout">
           <SectionCard title="Tickets" subtitle="Demandes de service.">
             {cases.length === 0 ? (
               <AppCard tone="muted">
@@ -116,7 +115,9 @@ export default function DirectionSavPage() {
           <SectionCard title="Detail ticket" subtitle="Preuves par ticket.">
             {!selectedCase ? (
               <AppCard tone="muted">
-                <p className="ui-text-muted" style={{ margin: 0 }}>Selectionnez un ticket.</p>
+                <p className="ui-text-muted" style={{ margin: 0 }}>
+                  Choisissez un ticket dans la liste pour ouvrir ses preuves.
+                </p>
               </AppCard>
             ) : (
               <div className="ui-stack-md">
@@ -137,7 +138,8 @@ export default function DirectionSavPage() {
             )}
           </SectionCard>
         </div>
+        )}
       </div>
-    </main>
+    </HororaAppShell>
   );
 }

@@ -847,11 +847,9 @@
   }
 
   .horora-direction-company span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
+    display: block;
+    font-size: 11px;
+    line-height: 1.2;
   }
 
   .horora-direction-company strong {
@@ -862,6 +860,18 @@
 
   .horora-direction-breadcrumb span:not([aria-current="page"]) {
     display: none;
+  }
+}
+
+.horora-sav-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.4fr);
+  gap: 16px;
+}
+
+@media (max-width: 800px) {
+  .horora-sav-layout {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1010,7 +1020,8 @@
   align-items: center;
 }
 
-.horora-today-directory button {
+.horora-today-directory button,
+.horora-today-directory a {
   display: grid;
   flex: 1;
   gap: 4px;
@@ -1022,6 +1033,7 @@
   color: inherit;
   font: inherit;
   text-align: left;
+  text-decoration: none;
 }
 
 .horora-objective-progress {
