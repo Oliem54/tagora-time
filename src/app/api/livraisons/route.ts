@@ -3,7 +3,7 @@ import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
-import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
+import { resolveAuthorizedWriteCompany } from "@/app/lib/livraisons/session-company-scope.shared";
 import { buildCreateStamp } from "@/app/lib/livraisons/audit-stamp.server";
 import { DEFAULT_RAMASSAGE_PICKUP_ADDRESS } from "@/app/lib/livraisons/ramassage-defaults.server";
 import { geocodeInCanada } from "@/app/lib/geocode-nominatim.server";
@@ -140,8 +140,12 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as LivraisonCreatePayload;
 
     const sessionCompanies = recordedCompaniesForUser(user);
-    if (sessionCompanies.length > 0 && deliveryCompanyDenied(asText(body.company_context), sessionCompanies)) {
-      return NextResponse.json({ error: { message: "Entreprise non autorisee." } }, { status: 403 });
+    const companyDecision = resolveAuthorizedWriteCompany(sessionCompanies, asText(body.company_context));
+    if (!companyDecision.ok) {
+      return NextResponse.json(
+        { error: { message: companyDecision.error } },
+        { status: companyDecision.status }
+      );
     }
 
     const typeOperation = asText(body.type_operation) ?? "livraison_client";
@@ -207,7 +211,7 @@ export async function POST(req: NextRequest) {
       vehicule_id: asInteger(body.vehicule_id),
       remorque_id: asInteger(body.remorque_id),
       statut: asText(body.statut) ?? "planifiee",
-      company_context: asText(body.company_context),
+      company_context: companyDecision.company,
       note_chauffeur: asText(body.note_chauffeur),
       commentaire_operationnel: asText(body.commentaire_operationnel),
       latitude,

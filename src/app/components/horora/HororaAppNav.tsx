@@ -46,8 +46,8 @@ export default function HororaAppNav({
       )}
     >
       <div className="horodateur-direction-module-nav-links">
-        {groups.map((group) => (
-          <div key={group.label} className="horora-nav-group">
+        {groups.map((group, groupIndex) => (
+          <div key={`${groupIndex}:${group.label}`} className="horora-nav-group">
             <p className="horora-nav-group-label">{group.label}</p>
             {group.items.map((item) => {
               const isActive = item.id === active;

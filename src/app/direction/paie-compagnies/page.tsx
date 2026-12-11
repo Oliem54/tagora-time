@@ -7,13 +7,15 @@ import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
 import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
+import { getCompanyLabel } from "@/app/lib/account-requests.shared";
 
 type OperationalTimeRow = {
-  id: string | number;
+  id: string;
+  company_context: string | null;
   employe_nom: string | null;
-  date_travail: string | null;
-  duree_heures: number;
-  type_travail: string | null;
+  first_work_date: string | null;
+  last_work_date: string | null;
+  total_hours: number;
 };
 
 function todayIso() {
@@ -31,6 +33,13 @@ function toNumber(value: unknown) {
 
 function formatHours(value: number) {
   return `${value.toFixed(2)} h`;
+}
+
+function companyLabel(value: string | null) {
+  if (value === "oliem_solutions" || value === "titan_produits_industriels") {
+    return getCompanyLabel(value);
+  }
+  return value ?? "—";
 }
 
 /** Plafond affichage ; requete filtree par periode cote serveur. */
@@ -53,15 +62,15 @@ export default function DirectionPaieCompagniesOperationalPage() {
     setRowCapReached(false);
 
     let query = supabase
-      .from("direction_temps_titan_operational")
-      .select("id, employe_nom, date_travail, duree_heures, type_travail")
-      .order("date_travail", { ascending: false });
+      .from("direction_payroll_operational_summary")
+      .select("company_context, employe_id, employe_nom, first_work_date, last_work_date, total_hours")
+      .order("last_work_date", { ascending: false });
 
     if (dateFrom) {
-      query = query.gte("date_travail", dateFrom);
+      query = query.gte("last_work_date", dateFrom);
     }
     if (dateTo) {
-      query = query.lte("date_travail", dateTo);
+      query = query.lte("first_work_date", dateTo);
     }
 
     const { data, error } = await query.limit(OPERATIONAL_QUERY_LIMIT);
@@ -75,11 +84,12 @@ export default function DirectionPaieCompagniesOperationalPage() {
     }
 
     const mapped = (data ?? []).map((row: Record<string, unknown>) => ({
-      id: row.id as string | number,
+      id: `${String(row.company_context ?? "sans-entreprise")}:${String(row.employe_id ?? row.employe_nom ?? "sans-employe")}`,
+      company_context: typeof row.company_context === "string" ? row.company_context : null,
       employe_nom: typeof row.employe_nom === "string" ? row.employe_nom : null,
-      date_travail: typeof row.date_travail === "string" ? row.date_travail : null,
-      duree_heures: toNumber(row.duree_heures),
-      type_travail: typeof row.type_travail === "string" ? row.type_travail : null,
+      first_work_date: typeof row.first_work_date === "string" ? row.first_work_date : null,
+      last_work_date: typeof row.last_work_date === "string" ? row.last_work_date : null,
+      total_hours: toNumber(row.total_hours),
     }));
 
     setRows(mapped);
@@ -93,7 +103,7 @@ export default function DirectionPaieCompagniesOperationalPage() {
   }, [accessLoading, blocked, loadRows]);
 
   const totalHours = useMemo(
-    () => rows.reduce((sum, row) => sum + row.duree_heures, 0),
+    () => rows.reduce((sum, row) => sum + row.total_hours, 0),
     [rows]
   );
 
@@ -164,7 +174,7 @@ export default function DirectionPaieCompagniesOperationalPage() {
               </div>
             </div>
             <p className="tagora-note" style={{ marginTop: 12, marginBottom: 0 }}>
-              Cette vue Direction additionne les heures de la période. Elle ne sépare pas Oliem et Titan : la répartition par entreprise est sur la page Admin.
+              Heures déjà validées, séparées par entreprise. Aucun montant n&apos;est affiché.
             </p>
             {rowCapReached ? (
               <p className="tagora-note" style={{ marginTop: 12, marginBottom: 0 }}>
@@ -178,27 +188,31 @@ export default function DirectionPaieCompagniesOperationalPage() {
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.92rem" }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e2e8f0" }}>
-                  <th style={{ padding: "10px 12px" }}>Date</th>
+                  <th style={{ padding: "10px 12px" }}>Entreprise</th>
                   <th style={{ padding: "10px 12px" }}>Employe</th>
-                  <th style={{ padding: "10px 12px" }}>Type</th>
+                  <th style={{ padding: "10px 12px" }}>Début</th>
+                  <th style={{ padding: "10px 12px" }}>Fin</th>
                   <th style={{ padding: "10px 12px" }}>Heures</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={4} style={{ padding: 16, color: "#64748b" }}>
+                    <td colSpan={5} style={{ padding: 16, color: "#64748b" }}>
                       Aucune ligne sur la periode.
                     </td>
                   </tr>
                 ) : (
                   rows.map((row) => (
                     <tr key={String(row.id)} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                      <td style={{ padding: "10px 12px" }}>{row.date_travail ?? "—"}</td>
+                      <td style={{ padding: "10px 12px" }}>
+                        {companyLabel(row.company_context)}
+                      </td>
                       <td style={{ padding: "10px 12px" }}>{row.employe_nom ?? "—"}</td>
-                      <td style={{ padding: "10px 12px" }}>{row.type_travail ?? "—"}</td>
+                      <td style={{ padding: "10px 12px" }}>{row.first_work_date ?? "—"}</td>
+                      <td style={{ padding: "10px 12px" }}>{row.last_work_date ?? "—"}</td>
                       <td style={{ padding: "10px 12px", fontWeight: 700 }}>
-                        {formatHours(row.duree_heures)}
+                        {formatHours(row.total_hours)}
                       </td>
                     </tr>
                   ))

@@ -3,6 +3,7 @@ import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { getChauffeurIdForAuthUser } from "@/app/lib/app-alerts-dual-write.server";
 import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { resolveAuthorizedWriteCompany } from "@/app/lib/livraisons/session-company-scope.shared";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -25,17 +26,21 @@ export async function POST(req: NextRequest) {
       notes?: unknown;
       livraison_id?: unknown;
       dossier_id?: unknown;
+      company_context?: unknown;
     } | null;
     const client = typeof body?.client === "string" ? body.client.trim() : "";
     const dateSortie = typeof body?.date_sortie === "string" ? body.date_sortie.trim().slice(0, 10) : "";
     if (!client || !/^\d{4}-\d{2}-\d{2}$/.test(dateSortie)) {
       return NextResponse.json({ error: "Client et date de sortie requis." }, { status: 400 });
     }
-    const companies = recordedCompaniesForUser(user);
-    const companyContext = companies.length === 1 ? companies[0] : null;
-    if (!companyContext) {
-      return NextResponse.json({ error: "Entreprise de la sortie ambiguë." }, { status: 409 });
+    const companyDecision = resolveAuthorizedWriteCompany(
+      recordedCompaniesForUser(user),
+      typeof body?.company_context === "string" ? body.company_context : ""
+    );
+    if (!companyDecision.ok) {
+      return NextResponse.json({ error: companyDecision.error }, { status: companyDecision.status });
     }
+    const companyContext = companyDecision.company;
     const admin = createAdminSupabaseClient();
     const livraisonId = Number(body?.livraison_id);
     const dossierId = Number(body?.dossier_id);

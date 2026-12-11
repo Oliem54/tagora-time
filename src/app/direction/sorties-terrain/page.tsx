@@ -12,7 +12,6 @@ import AccessNotice from "@/app/components/AccessNotice";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import {
-  ACCOUNT_REQUEST_COMPANIES,
   getCompanyLabel,
   type AccountRequestCompany,
 } from "@/app/lib/account-requests.shared";
@@ -48,7 +47,8 @@ const emptyForm = {
 
 export default function Page() {
   const searchParams = useSearchParams();
-  const { user, loading: accessLoading, hasPermission } = useCurrentAccess();
+  const { user, loading: accessLoading, hasPermission, companyAccess } = useCurrentAccess();
+  const authorizedCompanies = companyAccess.allowedCompanies;
 
   const [sorties, setSorties] = useState<Row[]>([]);
   const [livraisons, setLivraisons] = useState<Row[]>([]);
@@ -275,8 +275,16 @@ export default function Page() {
       return;
     }
 
-    if (!form.company_context) {
-      setFeedbackMessage("La compagnie est obligatoire pour chaque sortie terrain.", "error");
+    if (authorizedCompanies.length === 0) {
+      setFeedbackMessage("Aucune entreprise autorisée.", "error");
+      return;
+    }
+    if (authorizedCompanies.length > 1 && !form.company_context) {
+      setFeedbackMessage("Choisissez l'entreprise autorisée.", "error");
+      return;
+    }
+    if (form.company_context && !authorizedCompanies.includes(form.company_context)) {
+      setFeedbackMessage("Entreprise non autorisée.", "error");
       return;
     }
 
@@ -292,7 +300,7 @@ export default function Page() {
       date_sortie: form.date_sortie || null,
       heure_depart: form.heure_depart || null,
       heure_retour: form.heure_retour || null,
-      company_context: form.company_context || null,
+      company_context: authorizedCompanies.length === 1 ? authorizedCompanies[0] : form.company_context,
       km_depart: form.km_depart ? Number(form.km_depart) : null,
       km_retour: form.km_retour ? Number(form.km_retour) : null,
       km_total: kmTotalPreview,
@@ -454,7 +462,7 @@ export default function Page() {
             <label className="tagora-field"><span className="tagora-label">Date sortie</span><input type="date" value={form.date_sortie} onChange={(e) => setForm({ ...form, date_sortie: e.target.value })} className="tagora-input" /></label>
             <label className="tagora-field"><span className="tagora-label">Heure depart</span><input type="time" value={form.heure_depart} onChange={(e) => setForm({ ...form, heure_depart: e.target.value })} className="tagora-input" /></label>
             <label className="tagora-field"><span className="tagora-label">Heure retour</span><input type="time" value={form.heure_retour} onChange={(e) => setForm({ ...form, heure_retour: e.target.value })} className="tagora-input" /></label>
-            <label className="tagora-field"><span className="tagora-label">Compagnie</span><select value={form.company_context} onChange={(e) => setForm({ ...form, company_context: e.target.value as AccountRequestCompany | "" })} className="tagora-input"><option value="">Choisir la compagnie</option>{ACCOUNT_REQUEST_COMPANIES.map((company) => <option key={company.value} value={company.value}>{company.label}</option>)}</select></label>
+            <label className="tagora-field"><span className="tagora-label">Compagnie</span><select value={form.company_context} onChange={(e) => setForm({ ...form, company_context: e.target.value as AccountRequestCompany | "" })} className="tagora-input"><option value="">{authorizedCompanies.length === 1 ? getCompanyLabel(authorizedCompanies[0]) : "Choisir la compagnie"}</option>{authorizedCompanies.map((company) => <option key={company} value={company}>{getCompanyLabel(company)}</option>)}</select></label>
             <label className="tagora-field"><span className="tagora-label">KM depart</span><input type="number" value={form.km_depart} onChange={(e) => setForm({ ...form, km_depart: e.target.value })} className="tagora-input" /></label>
             <label className="tagora-field"><span className="tagora-label">KM retour</span><input type="number" value={form.km_retour} onChange={(e) => setForm({ ...form, km_retour: e.target.value })} className="tagora-input" /></label>
             <div className="tagora-panel-muted" style={{ gridColumn: "1 / -1" }}>

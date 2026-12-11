@@ -102,12 +102,12 @@ const EMPLOYEE_NAV: HororaNavItem[] = [
   { id: "dashboard", href: "/employe/dashboard", label: "Aujourd'hui", icon: LayoutDashboard, group: "Aujourd'hui" },
   PERSONAL_PUNCH_NAV,
   { id: "profil", href: "/employe/profil", label: "Profil", icon: UserRound, group: "Équipe et temps" },
+  { id: "effectifs", href: "/employe/effectifs", label: "Mon horaire", icon: CalendarRange, group: "Équipe et temps" },
   { id: "livraisons", href: "/employe/livraisons", label: "Livraisons", icon: Truck, group: "Opérations" },
   { id: "ramassages", href: "/employe/livraisons?view=ramassages", label: "Ramassages", icon: Package, group: "Opérations" },
   { id: "terrain", href: "/employe/terrain", label: "Terrain", icon: Waypoints, group: "Opérations" },
   { id: "documents", href: "/employe/documents", label: "Documents", icon: Files, group: "Opérations" },
   { id: "livre", href: "/employe/mon-livre", label: "Mon livre", icon: BookOpen, group: "Opérations" },
-  { id: "effectifs", href: "/employe/effectifs", label: "Mon horaire", icon: CalendarRange, group: "Équipe et temps" },
 ];
 
 const DIRECTION_NAV: HororaNavItem[] = [

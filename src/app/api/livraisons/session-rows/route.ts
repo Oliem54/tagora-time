@@ -7,6 +7,7 @@ import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-s
 import {
   browserCompanyIsRejected,
   deliveryCompanyDenied,
+  resolveAuthorizedWriteCompany,
 } from "@/app/lib/livraisons/session-company-scope.shared";
 import {
   localE2eRefuseExternalWrite,
@@ -197,14 +198,18 @@ export async function POST(req: NextRequest) {
   }
 
   if (action === "create") {
-    const company = typeof body.company_context === "string" ? body.company_context.trim() : "";
-    if (companies.length > 0 && deliveryCompanyDenied(company, companies)) {
-      return NextResponse.json({ error: "Entreprise non autorisee." }, { status: 403 });
+    const companyDecision = resolveAuthorizedWriteCompany(
+      companies,
+      typeof body.company_context === "string" ? body.company_context : ""
+    );
+    if (!companyDecision.ok) {
+      return NextResponse.json({ error: companyDecision.error }, { status: companyDecision.status });
     }
     const payload: Record<string, unknown> = { type_operation: "ramassage_client" };
     for (const key of CREATE_FIELDS) {
       if (body[key] !== undefined) payload[key] = body[key];
     }
+    payload.company_context = companyDecision.company;
     const inserted = await supabase
       .from("livraisons_planifiees")
       .insert([payload])

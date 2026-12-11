@@ -17,7 +17,6 @@ import OperationProofsPanel, {
 } from "@/app/components/proofs/OperationProofsPanel";
 import InternalMentionsPanel from "@/app/components/internal/InternalMentionsPanel";
 import {
-  ACCOUNT_REQUEST_COMPANIES,
   getCompanyLabel,
   type AccountRequestCompany,
 } from "@/app/lib/account-requests.shared";
@@ -127,7 +126,8 @@ function createLivraisonForm(
 }
 
 export default function Page() {
-  const { user, loading: accessLoading, hasPermission, role } = useCurrentAccess();
+  const { user, loading: accessLoading, hasPermission, role, companyAccess } = useCurrentAccess();
+  const authorizedCompanies = companyAccess.allowedCompanies;
 
   const [finalizePayOpen, setFinalizePayOpen] = useState(false);
   const [finalizePayId, setFinalizePayId] = useState<number | null>(null);
@@ -1063,8 +1063,8 @@ export default function Page() {
             <label className="tagora-field">
               <span className="tagora-label">Compagnie</span>
               <select value={newForm.company_context} onChange={(e) => setNewForm({ ...newForm, company_context: e.target.value as AccountRequestCompany | "" })} className="tagora-input" required>
-                <option value="">Choisir une compagnie</option>
-                {ACCOUNT_REQUEST_COMPANIES.map((company) => <option key={company.value} value={company.value}>{company.label}</option>)}
+                <option value="">{authorizedCompanies.length === 0 ? "Aucune entreprise autorisée" : "Choisir une compagnie"}</option>
+                {authorizedCompanies.map((company) => <option key={company} value={company}>{getCompanyLabel(company)}</option>)}
               </select>
             </label>
             <label className="tagora-field">
@@ -1187,7 +1187,7 @@ export default function Page() {
             <label className="tagora-field"><span className="tagora-label">Dossier</span><select value={form.dossier_id} onChange={(e) => setForm({ ...form, dossier_id: e.target.value })} className="tagora-input"><option value="">Choisir un dossier</option>{dossiers.map((dossier) => <option key={String(dossier.id)} value={String(dossier.id)}>{String(getDossierLabel(dossier))}</option>)}</select></label>
             <label className="tagora-field"><span className="tagora-label">Date</span><input type="date" value={form.date_livraison} onChange={(e) => setForm({ ...form, date_livraison: e.target.value })} className="tagora-input" /></label>
             <label className="tagora-field"><span className="tagora-label">Heure</span><input type="time" value={form.heure_prevue} onChange={(e) => setForm({ ...form, heure_prevue: e.target.value })} className="tagora-input" /></label>
-            <label className="tagora-field"><span className="tagora-label">Compagnie</span><select value={form.company_context} onChange={(e) => setForm({ ...form, company_context: e.target.value as AccountRequestCompany | "" })} className="tagora-input"><option value="">Choisir une compagnie</option>{ACCOUNT_REQUEST_COMPANIES.map((company) => <option key={company.value} value={company.value}>{company.label}</option>)}</select></label>
+            <label className="tagora-field"><span className="tagora-label">Compagnie</span><select value={form.company_context} onChange={(e) => setForm({ ...form, company_context: e.target.value as AccountRequestCompany | "" })} className="tagora-input"><option value="">Choisir une compagnie</option>{authorizedCompanies.map((company) => <option key={company} value={company}>{getCompanyLabel(company)}</option>)}</select></label>
             <label className="tagora-field"><span className="tagora-label">Livreur</span><select value={form.chauffeur_id} onChange={(e) => setForm({ ...form, chauffeur_id: e.target.value })} className="tagora-input"><option value="">Choisir un livreur</option>{chauffeursPourSelectLivraison.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(getPersonLabel(item))}</option>)}</select></label>
             <label className="tagora-field"><span className="tagora-label">Vehicule</span><select value={form.vehicule_id} onChange={(e) => setForm({ ...form, vehicule_id: e.target.value })} className="tagora-input"><option value="">Choisir un vehicule</option>{vehicules.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(getVehiculeLabel(item))}</option>)}</select></label>
             <label className="tagora-field"><span className="tagora-label">Remorque</span><select value={form.remorque_id} onChange={(e) => setForm({ ...form, remorque_id: e.target.value })} className="tagora-input"><option value="">Choisir une remorque</option>{remorques.map((item) => <option key={String(item.id)} value={String(item.id)}>{String(getRemorqueLabel(item))}</option>)}</select></label>

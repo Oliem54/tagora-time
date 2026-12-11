@@ -19,7 +19,7 @@ import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
 import {
-  ACCOUNT_REQUEST_COMPANIES,
+  getCompanyLabel,
   type AccountRequestCompany,
 } from "@/app/lib/account-requests.shared";
 import { isChauffeurDeliveryPoolMember } from "@/app/lib/employee-fonctions.shared";
@@ -292,7 +292,8 @@ function getPersonLabel(item: Row) {
 }
 
 export default function DirectionRamassagesPage() {
-  const { user, role, loading: accessLoading, hasPermission } = useCurrentAccess();
+  const { user, role, loading: accessLoading, hasPermission, companyAccess } = useCurrentAccess();
+  const authorizedCompanies = companyAccess.allowedCompanies;
   const isMobileFieldViewport = useMobileViewport();
   const canUseLivraisons = hasPermission("livraisons");
   const isAdmin = role === "admin";
@@ -1548,9 +1549,9 @@ export default function DirectionRamassagesPage() {
                 required
               >
                 <option value="">Choisir une compagnie</option>
-                {ACCOUNT_REQUEST_COMPANIES.map((company) => (
-                  <option key={company.value} value={company.value}>
-                    {company.label}
+                {authorizedCompanies.map((company) => (
+                  <option key={company} value={company}>
+                    {getCompanyLabel(company)}
                   </option>
                 ))}
               </select>
@@ -2215,9 +2216,9 @@ export default function DirectionRamassagesPage() {
                     required
                   >
                     <option value="">Choisir une compagnie</option>
-                    {ACCOUNT_REQUEST_COMPANIES.map((company) => (
-                      <option key={company.value} value={company.value}>
-                        {company.label}
+                    {authorizedCompanies.map((company) => (
+                      <option key={company} value={company}>
+                        {getCompanyLabel(company)}
                       </option>
                     ))}
                   </select>

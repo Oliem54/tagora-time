@@ -3,10 +3,14 @@
 import { type FormEvent, ChangeEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import HeaderTagora from "@/app/components/HeaderTagora";
+import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { getCompanyLabel } from "@/app/lib/account-requests.shared";
 import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 
 export default function NewDirectionTerrainFolderPage() {
   const router = useRouter();
+  const { companyAccess } = useCurrentAccess();
+  const authorizedCompanies = companyAccess.allowedCompanies;
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -46,6 +50,7 @@ export default function NewDirectionTerrainFolderPage() {
               const dateSortie = String(data.get("date_sortie") ?? "").trim();
               const notes = String(data.get("notes") ?? "").trim();
               const livraisonId = Number(data.get("livraison_id"));
+              const companyContext = String(data.get("company_context") ?? "").trim();
               setSaving(true);
               setFeedback("");
               void fetch(
@@ -57,6 +62,7 @@ export default function NewDirectionTerrainFolderPage() {
                     client,
                     date_sortie: dateSortie,
                     notes,
+                    company_context: companyContext,
                     livraison_id: Number.isInteger(livraisonId) && livraisonId > 0 ? livraisonId : null,
                   }),
                 })
@@ -113,6 +119,28 @@ export default function NewDirectionTerrainFolderPage() {
 
             <div>
               <label className="block text-sm font-medium mb-2">Commentaire</label>
+                <label className="block text-sm font-medium mb-2">Entreprise</label>
+                {authorizedCompanies.length === 0 ? (
+                  <p className="text-sm text-slate-700">Aucune entreprise autorisée.</p>
+                ) : authorizedCompanies.length === 1 ? (
+                  <>
+                    <input type="hidden" name="company_context" value={authorizedCompanies[0]} />
+                    <p className="text-sm text-slate-700">{getCompanyLabel(authorizedCompanies[0])}</p>
+                  </>
+                ) : (
+                  <select
+                    name="company_context"
+                    required
+                    className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 outline-none focus:border-black"
+                  >
+                    <option value="">Choisir l&apos;entreprise autorisée</option>
+                    {authorizedCompanies.map((company) => (
+                      <option key={company} value={company}>
+                        {getCompanyLabel(company)}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <input
                   name="date_sortie"
                   required
@@ -265,7 +293,7 @@ export default function NewDirectionTerrainFolderPage() {
             <div className="flex flex-col gap-4 sm:flex-row">
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || authorizedCompanies.length === 0}
                 className="tagora-dark-action rounded-xl px-6 py-4 text-lg font-semibold transition"
               >
                 {saving ? "Création..." : "Creer"}

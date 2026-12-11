@@ -40,12 +40,10 @@ export default function DirectionSavPage() {
       const rows = payload.tickets ?? [];
       setCases(rows);
       setFeedback("");
-      if (!selectedCaseId && rows.length > 0) {
-        setSelectedCaseId(rows[0].id);
-      }
+      setSelectedCaseId((current) => current || rows[0]?.id || "");
     }
     setLoading(false);
-  }, [selectedCaseId]);
+  }, []);
 
   useEffect(() => {
     if (accessLoading || !user || !canUseLivraisons) return;
@@ -55,7 +53,7 @@ export default function DirectionSavPage() {
     return () => window.clearTimeout(timer);
   }, [accessLoading, canUseLivraisons, loadCases, user]);
 
-  if (accessLoading || loading) {
+  if (accessLoading) {
     return (
       <HororaAppShell workspace="direction" active="sav" title="SAV" subtitle="Tickets et preuves.">
         <SectionCard title="Chargement" subtitle="Tickets en cours." />
@@ -67,6 +65,14 @@ export default function DirectionSavPage() {
     return (
       <HororaAppShell workspace="direction" active="sav" title="SAV" subtitle="Tickets et preuves.">
         <SectionCard title="Accès réservé" subtitle="La permission livraisons est requise." />
+      </HororaAppShell>
+    );
+  }
+
+  if (loading) {
+    return (
+      <HororaAppShell workspace="direction" active="sav" title="SAV" subtitle="Tickets et preuves.">
+        <SectionCard title="Chargement" subtitle="Tickets en cours." />
       </HororaAppShell>
     );
   }

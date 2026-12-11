@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, ChangeEvent, useMemo, useState } from "react";
+import { type FormEvent, ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import HeaderTagora from "@/app/components/HeaderTagora";
 import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 
@@ -48,15 +48,99 @@ export default function NewTerrainFolderPage() {
   const [feedback, setFeedback] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [recordingError, setRecordingError] = useState("");
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    };
+  }, []);
 
   function handleFilesChange(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files || []);
     setSelectedFiles(files);
   }
 
+  function replaceAudio(file: File | null, url: string | null) {
+    if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current);
+    audioUrlRef.current = url;
+    setAudioUrl(url);
+    setAudioFile(file);
+  }
+
   function handleAudioChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
-    setAudioFile(file);
+    replaceAudio(file, file ? URL.createObjectURL(file) : null);
+    setRecordingError("");
+  }
+
+  function stopRecordingStream() {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }
+
+  async function startRecording() {
+    if (recording) return;
+    setRecordingError("");
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setRecordingError("L'enregistrement audio n'est pas disponible dans ce navigateur.");
+      return;
+    }
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const recorder = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+        const file = new File([blob], `confirmation-${Date.now()}.webm`, {
+          type: blob.type || "audio/webm",
+        });
+        replaceAudio(file, URL.createObjectURL(blob));
+        stopRecordingStream();
+        setRecording(false);
+      };
+      recorderRef.current = recorder;
+      recorder.start();
+      if (recorder.state !== "recording") {
+        stopRecordingStream();
+        setRecordingError("Le micro n'a pas démarré.");
+        return;
+      }
+      setRecording(true);
+    } catch {
+      stream?.getTracks().forEach((track) => track.stop());
+      setRecording(false);
+      setRecordingError("Permission micro refusée ou micro indisponible.");
+    }
+  }
+
+  function stopRecording() {
+    const recorder = recorderRef.current;
+    if (!recorder || recorder.state !== "recording") return;
+    recorder.stop();
+  }
+
+  function discardRecording() {
+    if (recorderRef.current && recorderRef.current.state === "recording") {
+      recorderRef.current.onstop = () => {
+        stopRecordingStream();
+        setRecording(false);
+      };
+      recorderRef.current.stop();
+    }
+    replaceAudio(null, null);
+    setRecordingError("");
   }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
@@ -97,6 +181,7 @@ export default function NewTerrainFolderPage() {
       setSaving(false);
       return;
     }
+    let audioSaved = !audioFile;
     for (const file of [...selectedFiles, ...(audioFile ? [audioFile] : [])]) {
       const form = new FormData();
       form.set("moduleSource", "dossier");
@@ -104,7 +189,17 @@ export default function NewTerrainFolderPage() {
       form.set("typePreuve", file.type.startsWith("audio/") ? "voice" : "document");
       form.set("file", file);
       form.set("nom", file.name);
-      await fetch("/api/operation-proofs/file", hororaNexusSessionRequestInit({ method: "POST", body: form }));
+      const uploaded = await fetch(
+        "/api/operation-proofs/file",
+        hororaNexusSessionRequestInit({ method: "POST", body: form })
+      );
+      if (file.type.startsWith("audio/")) audioSaved = uploaded.ok;
+    }
+    if (audioFile && !audioSaved) {
+      setFeedback(`Intervention ${payload.id} créée. L'audio n'a pas été enregistré. La suppression reste possible depuis le dossier.`);
+      setSaving(false);
+      router.push(`/employe/dossiers/${payload.id}`);
+      return;
     }
     router.push(`/employe/dossiers/${payload.id}`);
   }
@@ -334,14 +429,37 @@ export default function NewTerrainFolderPage() {
                 </div>
 
                 <div className="tagora-actions" style={{ marginTop: 20 }}>
-                  <button type="button" className="tagora-dark-action rounded-xl px-6 py-4 text-base font-semibold transition">
+                  <button
+                    type="button"
+                    className="tagora-dark-action rounded-xl px-6 py-4 text-base font-semibold transition"
+                    onClick={() => void startRecording()}
+                    disabled={recording}
+                  >
                     Demarrer enregistrement
                   </button>
-
-                  <button type="button" className="tagora-dark-outline-action rounded-xl border px-6 py-4 text-base font-semibold transition">
+                  <button
+                    type="button"
+                    className="tagora-dark-outline-action rounded-xl border px-6 py-4 text-base font-semibold transition"
+                    onClick={stopRecording}
+                    disabled={!recording}
+                  >
                     Arreter enregistrement
                   </button>
+                  <button
+                    type="button"
+                    className="tagora-dark-outline-action rounded-xl border px-6 py-4 text-base font-semibold transition"
+                    onClick={discardRecording}
+                    disabled={!audioFile && !recording}
+                  >
+                    Supprimer l&apos;enregistrement
+                  </button>
                 </div>
+                {recording ? (
+                  <p role="status" className="tagora-note" style={{ marginTop: 12 }}>
+                    Enregistrement en cours
+                  </p>
+                ) : null}
+                {recordingError ? <p className="tagora-note">{recordingError}</p> : null}
               </div>
 
               <div className="tagora-actions">
@@ -357,12 +475,8 @@ export default function NewTerrainFolderPage() {
                   </label>
                 ) : null}
                 {feedback ? <p className="tagora-note">{feedback}</p> : null}
-                <button type="submit" className="tagora-dark-action rounded-xl px-6 py-4 text-base font-semibold transition" disabled={saving}>
+                <button type="submit" className="tagora-dark-action rounded-xl px-6 py-4 text-base font-semibold transition" disabled={saving || recording}>
                   {saving ? "Création..." : "Creer l intervention"}
-                </button>
-
-                <button type="button" className="tagora-dark-outline-action rounded-xl border px-6 py-4 text-base font-semibold transition">
-                  Ouvrir
                 </button>
               </div>
             </form>
@@ -392,8 +506,13 @@ export default function NewTerrainFolderPage() {
               <h2 className="section-title" style={{ marginBottom: 10 }}>Apercu audio</h2>
               <div className="tagora-panel-muted">
                 <p className="tagora-note">
-                  {audioFile ? audioFile.name : "Aucun fichier audio selectionne pour le moment."}
+                  {recording
+                    ? "Enregistrement en cours"
+                    : audioFile
+                      ? audioFile.name
+                      : "Aucun fichier audio selectionne pour le moment."}
                 </p>
+                {audioUrl && !recording ? <audio controls src={audioUrl} /> : null}
               </div>
             </div>
 
