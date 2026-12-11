@@ -64,6 +64,11 @@ describe("Nexus callback logging and deny UX", () => {
         new Error("Production HORORA refused unknown Supabase host")
       )
     ).toBe(true);
+    expect(
+      sanitizeMappingStoreError(
+        new Error("Staging HORORA refused the production Supabase host")
+      )
+    ).toBe("supabase_host_not_production");
   });
 
   it("maps mapping_unavailable to a distinct public deny reason", () => {
@@ -82,6 +87,12 @@ describe("Nexus callback logging and deny UX", () => {
     expect(resolveNexusDeniedReturnUrl({ VERCEL_ENV: "production" })).toBe(
       "https://app.tagora.ca/modules"
     );
+    expect(
+      resolveNexusDeniedReturnUrl({
+        VERCEL_ENV: "production",
+        VERCEL_PROJECT_ID: "prj_61wz0EOK67aYgjXulY4Tfu1ejDeY",
+      })
+    ).toBe(NEXUS_STAGING_PORTAL_MODULES_URL);
     expect(
       resolveNexusPortalReturnUrl({
         NEXUS_PORTAL_RETURN_URL: "https://tagora-nexus-staging.vercel.app/modules",

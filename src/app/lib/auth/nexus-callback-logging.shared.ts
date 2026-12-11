@@ -52,7 +52,8 @@ export function sanitizeMappingStoreError(error: unknown): string {
   }
   if (
     message.includes("refused unknown supabase host") ||
-    message.includes("refused staging supabase")
+    message.includes("refused staging supabase") ||
+    message.includes("refused the production supabase host")
   ) {
     return "supabase_host_not_production";
   }

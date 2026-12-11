@@ -4,6 +4,11 @@
  */
 
 import { NEXUS_PUBLIC_MODULES_URL } from "@/app/lib/canonical-domains";
+import {
+  HORORA_PREMIUM_PREVIEW_VERCEL_PROJECT_ID,
+  HORORA_STAGING_VERCEL_PROJECT_ID,
+  isHororaProductionRuntime,
+} from "@/app/lib/supabase/supabase-host.shared";
 
 export const NEXUS_HANDOFF_VERSION = "TAGORA_HANDOFF_V1" as const;
 export const NEXUS_HANDOFF_ALGORITHM = "ES256" as const;
@@ -263,7 +268,20 @@ export function resolveNexusPortalReturnUrl(
   parsed.pathname = NEXUS_RETURN_PATH;
   parsed.hash = "";
   const canonical = canonicalizeProductionNexusPortalReturn(parsed);
+  const projectId = env.VERCEL_PROJECT_ID?.trim() ?? "";
+  if (
+    (projectId === HORORA_STAGING_VERCEL_PROJECT_ID ||
+      projectId === HORORA_PREMIUM_PREVIEW_VERCEL_PROJECT_ID) &&
+    isProductionNexusHostname(canonical.hostname)
+  ) {
+    return { ok: false, reason: "invalid_configuration" };
+  }
   return { ok: true, url: canonical.toString() };
+}
+
+function isProductionNexusHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === "app.tagora.ca" || PRODUCTION_NEXUS_VERCEL_HOSTS.has(host);
 }
 
 const PRODUCTION_NEXUS_VERCEL_HOSTS = new Set([
@@ -283,7 +301,7 @@ export function resolveNexusDeniedReturnUrl(
 ): string {
   const portal = resolveNexusPortalReturnUrl(env);
   if (portal.ok) return portal.url;
-  if (env.VERCEL_ENV === "production") {
+  if (isHororaProductionRuntime(env)) {
     return NEXUS_PRODUCTION_PORTAL_MODULES_URL;
   }
   return NEXUS_STAGING_PORTAL_MODULES_URL;
