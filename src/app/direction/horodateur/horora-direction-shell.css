@@ -865,6 +865,203 @@
   }
 }
 
+.horora-today {
+  display: grid;
+  gap: var(--horora-space-5, 24px);
+}
+
+.horora-today-hero {
+  display: grid;
+  gap: 8px;
+  padding: 28px;
+  border: 1px solid var(--horora-color-neutral-border, #e3e6ec);
+  border-left: 4px solid var(--horora-color-accent, #1f79e0);
+  border-radius: 16px;
+  background: var(--horora-color-surface-light, #fff);
+}
+
+.horora-today-kicker {
+  margin: 0;
+  color: var(--horora-color-accent, #1f79e0);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.horora-today-hero h2 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.horora-today-hero p {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--horora-color-text-muted, #5c6570);
+}
+
+.horora-today-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.horora-today-metrics article {
+  display: grid;
+  gap: 8px;
+  min-height: 112px;
+  padding: 16px;
+  border: 1px solid var(--horora-color-neutral-border, #e3e6ec);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.horora-today-metrics span {
+  color: var(--horora-color-text-muted, #5c6570);
+  font-size: 14px;
+}
+
+.horora-today-metrics strong {
+  font-size: 32px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.horora-today-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.horora-today-shortcuts a,
+.horora-today-shortcuts button {
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--horora-color-accent, #1f79e0);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--horora-color-tagora-base, #182643);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.horora-today-shortcuts a:first-child {
+  background: var(--horora-color-action, #1a64bb);
+  color: #fff;
+}
+
+.horora-today-directory {
+  display: grid;
+  gap: 12px;
+}
+
+.horora-today-directory header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.horora-today-directory header p,
+.horora-today-directory small {
+  margin: 0;
+  color: var(--horora-color-text-muted, #5c6570);
+}
+
+.horora-today-directory ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.horora-today-directory li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.horora-today-directory button {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid var(--horora-color-neutral-border, #e3e6ec);
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.horora-objective-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(31 121 224 / 0.15);
+}
+
+.horora-objective-progress span {
+  display: block;
+  height: 100%;
+  background: var(--horora-color-accent, #1f79e0);
+}
+
+.horora-objective-editor {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid var(--horora-color-neutral-border, #e3e6ec);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.horora-objective-editor h2,
+.horora-objective-editor p {
+  margin: 0;
+}
+
+.horora-objective-editor label {
+  display: grid;
+  gap: 6px;
+}
+
+.horora-objective-editor input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--horora-color-neutral-border, #e3e6ec);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.horora-objective-editor div {
+  display: flex;
+  gap: 8px;
+}
+
+.horora-objective-editor button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font: inherit;
+}
+
+@media (max-width: 800px) {
+  .horora-today-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .horora-today-hero h2,
+  .horora-today-metrics strong {
+    font-size: 26px;
+  }
+}
+
 @media print {
   .horora-direction-sidebar,
   .horora-direction-topbar,

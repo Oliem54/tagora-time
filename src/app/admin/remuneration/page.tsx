@@ -35,7 +35,7 @@ export default function AdminRemunerationPage() {
     <AdminFinanceGate moduleLabel="Finance & remuneration">
       <HororaAppShell
         workspace="admin"
-        active="paie"
+        active="remuneration"
         title="Finance & remuneration"
         subtitle="Hub admin pour paie, heures par compagnie, refacturation intercompagnies et donnees financieres reservees a l administration."
       >

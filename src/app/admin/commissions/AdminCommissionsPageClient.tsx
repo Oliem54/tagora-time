@@ -106,14 +106,19 @@ export default function AdminCommissionsPageClient() {
   const [createForm, setCreateForm] = useState<CreateFormState>(() => emptyForm());
   const [actionKey, setActionKey] = useState<string | null>(null);
   const [ledgerObjectiveId, setLedgerObjectiveId] = useState<string | null>(null);
+  const [editor, setEditor] = useState<
+    | { mode: "title"; objectiveId: string; value: string }
+    | { mode: "achieved"; objective: SalesObjectiveRow; value: string }
+    | null
+  >(null);
   const [query, setQuery] = useState("");
   const [objectiveStatus, setObjectiveStatus] = useState("tous");
   const [entryStatus, setEntryStatus] = useState("tous");
   const [periodFilter, setPeriodFilter] = useState("toutes");
   const [teamFilter, setTeamFilter] = useState("toutes");
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (options?: { background?: boolean }) => {
+    if (!options?.background) setLoading(true);
 
     try {
     const [summaryRes, objectivesRes, entriesRes, chauffeursRes] = await Promise.all([
@@ -187,7 +192,7 @@ export default function AdminCommissionsPageClient() {
       setMessage("Impossible de charger le module commissions.");
       setMessageType("error");
     } finally {
-      setLoading(false);
+      if (!options?.background) setLoading(false);
     }
   }, [fixturePersona]);
 
@@ -327,7 +332,7 @@ export default function AdminCommissionsPageClient() {
       setCreateForm(emptyForm());
       setMessage(publish ? "Objectif publie." : "Objectif enregistre en brouillon.");
       setMessageType("success");
-      await loadData();
+      await loadData({ background: true });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Erreur creation.");
       setMessageType("error");
@@ -336,56 +341,42 @@ export default function AdminCommissionsPageClient() {
     }
   }
 
-  async function updateAchieved(objective: SalesObjectiveRow) {
-      const promptValue =
-      objective.target_type === "amount"
-        ? window.prompt(`${ACHIEVED_AMOUNT_LABEL} (CAD)`, String(objective.achieved_amount ?? 0))
-        : window.prompt(ACHIEVED_UNITS_LABEL, String(objective.achieved_sales_count ?? 0));
-    if (promptValue == null) return;
+  function openAchievedEditor(objective: SalesObjectiveRow) {
+    setEditor({
+      mode: "achieved",
+      objective,
+      value:
+        objective.target_type === "amount"
+          ? String(objective.achieved_amount ?? 0)
+          : String(objective.achieved_sales_count ?? 0),
+    });
+  }
 
-    setActionKey(`achieved:${objective.id}`);
+  function openTitleEditor(objective: SalesObjectiveRow) {
+    setEditor({ mode: "title", objectiveId: objective.id, value: objective.title });
+  }
+
+  async function saveEditor() {
+    if (!editor) return;
+    const objectiveId = editor.mode === "title" ? editor.objectiveId : editor.objective.id;
+    setActionKey(`${editor.mode}:${objectiveId}`);
     try {
       const body =
-        objective.target_type === "amount"
-          ? { achieved_amount: Number(promptValue) }
-          : { achieved_sales_count: Number(promptValue) };
-
-      const res = await commissionsFetch(`/api/direction/commissions/objectives/${objective.id}`, {
+        editor.mode === "title"
+          ? { title: editor.value.trim() }
+          : editor.objective.target_type === "amount"
+            ? { achieved_amount: Number(editor.value) }
+            : { achieved_sales_count: Number(editor.value) };
+      const res = await commissionsFetch(`/api/direction/commissions/objectives/${objectiveId}`, {
         method: "PATCH",
         body: JSON.stringify(body),
       });
       const payload = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(payload.error || "Mise a jour impossible.");
-      setMessage(
-        objective.target_type === "amount"
-          ? `${ACHIEVED_AMOUNT_LABEL} mis à jour.`
-          : `${ACHIEVED_UNITS_LABEL} mises à jour.`
-      );
+      setMessage(editor.mode === "title" ? "Titre de l'objectif enregistré." : "Réalisé enregistré.");
       setMessageType("success");
-      await loadData();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Erreur saisie realise.");
-      setMessageType("error");
-    } finally {
-      setActionKey(null);
-    }
-  }
-
-  async function editObjective(objective: SalesObjectiveRow) {
-    const title = window.prompt("Titre de l'objectif", objective.title);
-    if (title == null) return;
-
-    setActionKey(`edit:${objective.id}`);
-    try {
-      const res = await commissionsFetch(`/api/direction/commissions/objectives/${objective.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ title: title.trim() }),
-      });
-      const payload = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(payload.error || "Edition impossible.");
-      setMessage("Objectif mis a jour.");
-      setMessageType("success");
-      await loadData();
+      setEditor(null);
+      await loadData({ background: true });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Erreur edition.");
       setMessageType("error");
@@ -405,7 +396,7 @@ export default function AdminCommissionsPageClient() {
       if (!res.ok) throw new Error(payload.error || "Publication impossible.");
       setMessage("Objectif publie.");
       setMessageType("success");
-      await loadData();
+      await loadData({ background: true });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Erreur publication.");
       setMessageType("error");
@@ -428,7 +419,7 @@ export default function AdminCommissionsPageClient() {
       if (!res.ok) throw new Error(payload.error || "Annulation impossible.");
       setMessage("Objectif annule.");
       setMessageType("success");
-      await loadData();
+      await loadData({ background: true });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Erreur annulation.");
       setMessageType("error");
@@ -453,7 +444,7 @@ export default function AdminCommissionsPageClient() {
       if (!res.ok) throw new Error(payload.error || "Recalcul impossible.");
       setMessage("Commissions recalculees.");
       setMessageType("success");
-      await loadData();
+      await loadData({ background: true });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Erreur recalcul.");
       setMessageType("error");
@@ -511,7 +502,7 @@ export default function AdminCommissionsPageClient() {
       if (!res.ok) throw new Error(payload.error || "Action impossible.");
       setMessage("Commission mise a jour.");
       setMessageType("success");
-      await loadData();
+      await loadData({ background: true });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Erreur commission.");
       setMessageType("error");
@@ -531,9 +522,9 @@ export default function AdminCommissionsPageClient() {
   return (
     <HororaAppShell
       workspace="admin"
-      active="paie"
-      title="Commissions & objectifs"
-      subtitle="Pilotage finance : montants, regles, validation et paiement."
+      active="commissions"
+      title="Commissions et objectifs"
+      subtitle="Période, montants disponibles, statut et progression. Les calculs restent ceux déjà enregistrés."
     >
       <div className="commissions-page">
       <AdminCommissionsNavigation variant="commissions" />
@@ -862,6 +853,38 @@ export default function AdminCommissionsPageClient() {
         </select>
       </div>
 
+      {editor ? (
+        <form
+          className="horora-objective-editor"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveEditor();
+          }}
+        >
+          <h2>{editor.mode === "title" ? "Modifier le titre" : "Saisir le réalisé"}</h2>
+          <p>
+            {editor.mode === "title"
+              ? "Seul le titre change. La règle, la cible et les commissions déjà calculées restent en place."
+              : "Cette saisie met à jour le réalisé enregistré. Elle ne recalcule pas la règle."}
+          </p>
+          <label>
+            <span>{editor.mode === "title" ? "Titre" : "Valeur"}</span>
+            <input
+              value={editor.value}
+              onChange={(event) => setEditor({ ...editor, value: event.target.value })}
+            />
+          </label>
+          <div>
+            <button type="button" onClick={() => setEditor(null)}>
+              Annuler
+            </button>
+            <button type="submit" disabled={actionKey != null || editor.value.trim() === ""}>
+              Enregistrer
+            </button>
+          </div>
+        </form>
+      ) : null}
+
       <div className="commissions-panels">
         <SectionCard title="Objectifs" subtitle="Progression par employé ou par équipe. La règle de calcul reste celle enregistrée à la création.">
           {loadFailed && objectives.length === 0 ? (
@@ -888,6 +911,17 @@ export default function AdminCommissionsPageClient() {
                         tone={objectiveStatusTone(status)}
                       />
                     </div>
+                    <div
+                      className="horora-objective-progress"
+                      role="img"
+                      aria-label={`Progression ${objective.progress_percent ?? 0} pour cent`}
+                    >
+                      <span
+                        style={{
+                          width: `${Math.max(0, Math.min(100, Number(objective.progress_percent) || 0))}%`,
+                        }}
+                      />
+                    </div>
                     <div className="commissions-list-meta">
                       <span>Cible: {targetLabel(objective)}</span>
                       <span>
@@ -907,7 +941,7 @@ export default function AdminCommissionsPageClient() {
                         type="button"
                         className="tagora-dark-outline-action"
                         disabled={actionKey != null}
-                        onClick={() => void editObjective(objective)}
+                        onClick={() => openTitleEditor(objective)}
                       >
                         Modifier le titre
                       </button>
@@ -937,7 +971,7 @@ export default function AdminCommissionsPageClient() {
                         type="button"
                         className="tagora-dark-outline-action"
                         disabled={actionKey != null}
-                        onClick={() => void updateAchieved(objective)}
+                        onClick={() => openAchievedEditor(objective)}
                       >
                         {objective.target_type === "amount"
                           ? `Saisir le ${ACHIEVED_AMOUNT_LABEL.toLowerCase()}`

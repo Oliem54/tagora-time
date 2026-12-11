@@ -452,7 +452,7 @@ export default function AdminCommissionBookAccessClient() {
   return (
     <HororaAppShell
       workspace="admin"
-      active="paie"
+      active="commissions"
       title="Partage des livres de ventes"
       subtitle="Acces individuels de consultation, montants masques."
     >
