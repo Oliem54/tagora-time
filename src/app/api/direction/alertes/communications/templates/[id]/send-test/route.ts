@@ -136,6 +136,15 @@ export async function POST(
       TEST_PREFIX + renderCommunicationTemplate(r.body, vars, { escapeValuesAsHtml: false });
 
     const sms = await sendSmsToPhone({ phone, body: smsBody });
+    if (sms.skipped && sms.reason === "sms_transport_confined") {
+      return NextResponse.json({
+        ok: true,
+        channel: "sms",
+        sent: false,
+        confined: true,
+        message: "Aucun SMS réel n'a été envoyé. Le transport est confiné hors Production.",
+      });
+    }
     if (sms.skipped) {
       return NextResponse.json(
         { error: sms.reason === "sms_not_configured" ? "SMS non configuré (Twilio)." : "Envoi SMS ignoré." },

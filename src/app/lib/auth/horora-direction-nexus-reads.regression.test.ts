@@ -246,4 +246,13 @@ describe("Direction Nexus handoff reads", () => {
     );
     expect(departmentRead).not.toContain("nexusHandoffEffectifsMutationResponse(");
   });
+
+  it("reads communication templates from the Nexus session without a Supabase bearer", () => {
+    const page = read("src/app/direction/alertes/communications/CommunicationsDirectionClient.tsx");
+    const load = sliceBetween(page, "const loadTemplates", "useEffect");
+    expect(load).toContain("hororaNexusSessionRequestInit()");
+    expect(load).not.toContain("supabase.auth.getSession");
+    expect(load).not.toContain("Authorization");
+    expect(page).not.toContain("supabase.auth.getSession");
+  });
 });

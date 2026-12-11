@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/app/lib/supabase/client";
+import {
+  hororaNexusSessionRequestInit,
+  redirectToNexusLoginIfUnauthenticated,
+} from "@/app/lib/auth/horora-nexus-session.client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
 import AppCard from "@/app/components/ui/AppCard";
@@ -231,13 +234,6 @@ export default function CommunicationsDirectionClient() {
     setLoading(true);
     setError(null);
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) {
-        setTemplates([]);
-        return;
-      }
       const params = new URLSearchParams();
       if (filterCategory) params.set("category", filterCategory);
       if (filterChannel) params.set("channel", filterChannel);
@@ -245,9 +241,14 @@ export default function CommunicationsDirectionClient() {
       if (filterStatus) params.set("implementation_status", filterStatus);
       if (activeOnly) params.set("active_only", "true");
 
-      const res = await fetch(`/api/direction/alertes/communications/templates?${params}`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
+      const res = await fetch(
+        `/api/direction/alertes/communications/templates?${params}`,
+        hororaNexusSessionRequestInit()
+      );
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        setTemplates([]);
+        return;
+      }
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
         setError(typeof j.error === "string" ? j.error : "Erreur de chargement.");
@@ -310,24 +311,19 @@ export default function CommunicationsDirectionClient() {
     if (!selectedTemplate || modalMode !== "edit") return;
     setSaving(true);
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
-
-      const res = await fetch(`/api/direction/alertes/communications/templates/${selectedTemplate.id}`, {
-        method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          subject: selectedTemplate.channel === "email" ? editSubject : null,
-          body: editBody,
-          active: editActive,
-          implementation_status: editImplStatus,
-        }),
-      });
+      const res = await fetch(
+        `/api/direction/alertes/communications/templates/${selectedTemplate.id}`,
+        hororaNexusSessionRequestInit({
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subject: selectedTemplate.channel === "email" ? editSubject : null,
+            body: editBody,
+            active: editActive,
+            implementation_status: editImplStatus,
+          }),
+        })
+      );
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
         setToast(typeof j.error === "string" ? j.error : "Enregistrement impossible.");
@@ -345,20 +341,13 @@ export default function CommunicationsDirectionClient() {
     setPreviewLoading(true);
     setPreview(null);
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
       const res = await fetch(
         `/api/direction/alertes/communications/templates/${templateId}/preview`,
-        {
+        hororaNexusSessionRequestInit({
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({}),
-        }
+        })
       );
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -387,25 +376,31 @@ export default function CommunicationsDirectionClient() {
     if (!selectedTemplate) return;
     setSaving(true);
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
       const res = await fetch(
         `/api/direction/alertes/communications/templates/${selectedTemplate.id}/send-test`,
-        {
+        hororaNexusSessionRequestInit({
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: testEmail.trim() || undefined,
             phone: testPhone.trim() || undefined,
           }),
-        }
+        })
       );
-      const j = await res.json().catch(() => ({}));
+      const j = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        confined?: boolean;
+        message?: string;
+        recipient?: string;
+      };
+      if (j.confined) {
+        setToast(
+          typeof j.message === "string"
+            ? j.message
+            : "Aucun SMS réel n'a été envoyé. Le transport est confiné hors Production."
+        );
+        return;
+      }
       if (!res.ok) {
         setToast(typeof j.error === "string" ? j.error : "Envoi de test impossible.");
         return;
@@ -425,16 +420,9 @@ export default function CommunicationsDirectionClient() {
     if (!window.confirm("Réinitialiser ce modèle au texte par défaut enregistré ?")) return;
     setSaving(true);
     try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session?.access_token) return;
       const res = await fetch(
         `/api/direction/alertes/communications/templates/${selectedTemplate.id}/reset-default`,
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        }
+        hororaNexusSessionRequestInit({ method: "POST" })
       );
       const j = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -458,18 +446,14 @@ export default function CommunicationsDirectionClient() {
 
   async function toggleActive(t: TemplateRow, next: boolean, e: MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session?.access_token) return;
-    const res = await fetch(`/api/direction/alertes/communications/templates/${t.id}`, {
-      method: "PATCH",
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ active: next }),
-    });
+    const res = await fetch(
+      `/api/direction/alertes/communications/templates/${t.id}`,
+      hororaNexusSessionRequestInit({
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: next }),
+      })
+    );
     if (res.ok) {
       setToast(next ? "Modèle activé." : "Modèle désactivé.");
       await loadTemplates();
