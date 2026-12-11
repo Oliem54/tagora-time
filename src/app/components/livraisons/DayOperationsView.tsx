@@ -644,6 +644,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
   );
   const [dossiersById, setDossiersById] = useState<Map<number, Row>>(new Map());
   const [loading, setLoading] = useState(true);
+  const [dayLoadError, setDayLoadError] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [geoById, setGeoById] = useState<Record<number, GeocodedPoint>>({});
   const [origin, setOrigin] = useState<OriginBase | null>(null);
@@ -778,10 +779,12 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
   useEffect(() => {
     async function loadDayRows() {
       if (!user || !canUseLivraisons || !dateIso) {
+        setDayLoadError("");
         setLoading(false);
         return;
       }
       setLoading(true);
+      setDayLoadError("");
       if (fixturePersona) {
         const nextOrigin = {
           label: "Depot fictif",
@@ -869,7 +872,9 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
       }
       if (error) {
         setRows([]);
+        setDayLoadError(error.message || "La journée n'a pas pu être chargée.");
       } else {
+        setDayLoadError("");
         const nextRows = selectActiveCompanyDayStops<Row & { id: number }>(
           ((data ?? []) as Array<Row & { id: number }>).flatMap((row) => {
             const id = Number(row.id);
@@ -1330,6 +1335,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
   ]);
 
   const mobileFieldEmptyMessage = useMemo(() => {
+    if (dayLoadError) return dayLoadError;
     if (stops.length === 0) return modeCopy.emptyStops;
     const query = isLivraisonMobileMode ? livraisonSearchQuery : ramassageSearchQuery;
     if (query.trim()) {
@@ -1349,6 +1355,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
     modeCopy.emptyStops,
     ramassageSearchQuery,
     ramassageStatusFilter,
+    dayLoadError,
     stops.length,
   ]);
 
@@ -2483,6 +2490,21 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
     );
   }
 
+  if (!dateIso) {
+    return (
+      <main className="page-container">
+        <HeaderTagora title={modeCopy.pageTitle} subtitle="Date manquante" />
+        <SectionCard
+          title="Choisir une journée"
+          subtitle="Ouvrez une date depuis le calendrier. Cette page n'affiche pas une tournée vide."
+        />
+        <Link href={modeCopy.listPath} className="tagora-dark-outline-action">
+          Retour au calendrier
+        </Link>
+      </main>
+    );
+  }
+
   const kpiCards = [
     { label: modeCopy.kpiOperations, value: String(stops.length) },
     { label: "Distance routiere actuelle", value: `${routeSummary.currentKm.toFixed(1)} km` },
@@ -2552,6 +2574,9 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
         </section>
       ) : null}
 
+      {dayLoadError ? (
+        <SectionCard title="Lecture impossible" subtitle={dayLoadError} />
+      ) : (
       <div className="day-ops-kpi-grid">
         {kpiCards.map((item) => (
           <AppCard key={item.label} tone="muted" className="day-ops-kpi-card">
@@ -2560,6 +2585,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
           </AppCard>
         ))}
       </div>
+      )}
 
       {isLivraisonMobileMode && nextOperationalStop ? (
         <AppCard tone="muted" className="day-delivery-next-stop">
@@ -2600,7 +2626,7 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
           </div>
           {stops.length === 0 ? (
             <AppCard tone="muted">
-              <span className="ui-text-muted">{modeCopy.emptyStops}</span>
+              <span className="ui-text-muted">{dayLoadError || modeCopy.emptyStops}</span>
             </AppCard>
           ) : (
             <>

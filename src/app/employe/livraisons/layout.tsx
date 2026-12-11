@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { EmployeeOperationsFrame } from "@/app/components/horora/HororaWorkspaceFrame";
 import "../../direction/livraison-ramassage-ui.css";
 
 export const metadata: Metadata = {
@@ -12,5 +13,5 @@ export default function EmployeLivraisonsLayout({
 }: {
   children: ReactNode;
 }) {
-  return children;
+  return <EmployeeOperationsFrame>{children}</EmployeeOperationsFrame>;
 }

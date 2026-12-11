@@ -858,6 +858,19 @@
     white-space: nowrap;
   }
 
+  .horora-direction-workspace > .page-container,
+  .horora-direction-workspace > .tagora-app-shell,
+  .horora-direction-workspace .tagora-app-content {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 390px) {
+  .horora-direction-workspace {
+    padding: 16px 12px 32px;
+  }
+
   .horora-direction-breadcrumb span:not([aria-current="page"]) {
     display: none;
   }

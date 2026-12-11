@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import HororaWorkspaceFrame from "@/app/components/horora/HororaWorkspaceFrame";
 
 export const metadata: Metadata = {
   title: "Gestion des comptes employés",
@@ -12,5 +13,9 @@ export default function DirectionRessourcesEmployesLayout({
 }: {
   children: ReactNode;
 }) {
-  return children;
+  return (
+    <HororaWorkspaceFrame workspace="direction" active="employes">
+      {children}
+    </HororaWorkspaceFrame>
+  );
 }

@@ -48,6 +48,7 @@ const PAGE_CRUMB: Partial<Record<HororaNavId, string>> = {
   sorties: "Sorties",
   sav: "SAV",
   documents: "Documents",
+  livre: "Mon livre",
   ressources: "Ressources",
   vehicules: "Véhicules",
 };

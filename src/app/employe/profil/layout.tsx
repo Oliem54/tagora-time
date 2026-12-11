@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import HororaWorkspaceFrame from "@/app/components/horora/HororaWorkspaceFrame";
 
 export const metadata: Metadata = {
   title: "Profil employe",
@@ -11,5 +12,9 @@ export default function EmployeProfilLayout({
 }: {
   children: ReactNode;
 }) {
-  return children;
+  return (
+    <HororaWorkspaceFrame workspace="employe" active="profil">
+      {children}
+    </HororaWorkspaceFrame>
+  );
 }
