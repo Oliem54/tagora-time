@@ -12,6 +12,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import AppCard from "@/app/components/ui/AppCard";
+import HororaActionConfirm from "@/app/components/horora/HororaActionConfirm";
 import HororaAppShell from "@/app/components/horora/HororaAppShell";
 import FormField from "@/app/components/ui/FormField";
 import PrimaryButton from "@/app/components/ui/PrimaryButton";
@@ -147,6 +148,7 @@ export default function GpsBasesAdminClient() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<GpsBaseRow | null>(null);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error" | null>(null);
 
@@ -218,9 +220,6 @@ export default function GpsBasesAdminClient() {
   }
 
   async function handleDelete(base: GpsBaseRow) {
-    const confirmed = window.confirm(`Supprimer ${base.nom} ?`);
-    if (!confirmed) return;
-
     setDeletingId(base.id);
     setMessage("");
 
@@ -347,6 +346,25 @@ export default function GpsBasesAdminClient() {
         </SecondaryButton>
       }
     >
+      <HororaActionConfirm
+        request={
+          pendingDelete
+            ? {
+                title: `Supprimer ${pendingDelete.nom} ?`,
+                detail: "La zone disparaît des bases autorisées. Les pointages déjà enregistrés restent dans l'historique.",
+                confirmLabel: "Supprimer",
+                run: async () => {},
+              }
+            : null
+        }
+        busy={deletingId !== null}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          const base = pendingDelete;
+          setPendingDelete(null);
+          if (base) void handleDelete(base);
+        }}
+      />
       <div className="ui-stack-lg">
 
         {message ? (
@@ -507,7 +525,7 @@ export default function GpsBasesAdminClient() {
                         <button
                           type="button"
                           className="ui-button ui-button-secondary"
-                          onClick={() => void handleDelete(base)}
+                          onClick={() => setPendingDelete(base)}
                           disabled={deletingId === base.id}
                           style={{ color: "#b91c1c" }}
                         >

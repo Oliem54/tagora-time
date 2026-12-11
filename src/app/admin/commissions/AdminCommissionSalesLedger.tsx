@@ -19,6 +19,9 @@ type SaleLine = {
   salesCount: number;
   notes: string | null;
   source: string;
+  correctsLineId?: string | null;
+  createdAt?: string;
+  createdByName?: string | null;
 };
 
 type LedgerResponse = {
@@ -380,7 +383,19 @@ export default function AdminCommissionSalesLedger({
             </p>
           ) : (
             <ul className="commission-ledger-lines">
-              {lines.map((line) => (
+              {lines.map((line) => {
+                const corrected = line.correctsLineId
+                  ? lines.find((item) => item.id === line.correctsLineId)
+                  : null;
+                const enteredAt = line.createdAt ? new Date(line.createdAt) : null;
+                const enteredLabel =
+                  enteredAt && !Number.isNaN(enteredAt.getTime())
+                    ? enteredAt.toLocaleString("fr-CA", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })
+                    : "";
+                return (
                 <li key={line.id}>
                   <strong>{KIND_LABELS[line.kind] ?? line.kind}</strong> · {line.saleDate} ·{" "}
                   {line.label}
@@ -389,8 +404,14 @@ export default function AdminCommissionSalesLedger({
                     ? `${line.salesCount} vente(s)`
                     : formatCad(line.amount)}
                   {line.notes ? ` · ${line.notes}` : ""}
+                  {enteredLabel ? ` · saisi ${enteredLabel}` : ""}
+                  {line.createdByName ? ` par ${line.createdByName}` : ""}
+                  {line.correctsLineId
+                    ? ` · corrige ${corrected?.reference || corrected?.label || "une ligne du registre"}`
+                    : ""}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </>

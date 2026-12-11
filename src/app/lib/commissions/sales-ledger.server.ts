@@ -161,7 +161,7 @@ export async function listSaleLines(
   const result = await supabase
     .from("commission_sale_lines")
     .select(
-      "id, objective_id, organization_id, organization_company_id, company_context, kind, sale_date, reference_code, label, amount, sales_count, notes, source, corrects_line_id, created_at"
+      "id, objective_id, organization_id, organization_company_id, company_context, kind, sale_date, reference_code, label, amount, sales_count, notes, source, corrects_line_id, created_at, created_by_name"
     )
     .eq("objective_id", objectiveId)
     .eq("organization_id", scope.organizationId)
@@ -195,6 +195,10 @@ export async function listSaleLines(
           typeof record.corrects_line_id === "string" ? record.corrects_line_id : null,
         company: typeof record.company_context === "string" ? record.company_context : null,
         createdAt: String(record.created_at ?? ""),
+        createdByName:
+          typeof record.created_by_name === "string" && record.created_by_name.trim()
+            ? record.created_by_name.trim()
+            : null,
       };
     }),
   };

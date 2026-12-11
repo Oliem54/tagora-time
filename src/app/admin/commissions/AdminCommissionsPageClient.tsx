@@ -375,9 +375,27 @@ export default function AdminCommissionsPageClient() {
         method: "PATCH",
         body: JSON.stringify(body),
       });
-      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        commission_recalculated?: boolean;
+        commission_error?: string | null;
+      };
       if (!res.ok) throw new Error(payload.error || "Mise a jour impossible.");
-      setMessage(editor.mode === "title" ? "Titre de l'objectif enregistré." : "Réalisé enregistré.");
+      if (editor.mode === "title") {
+        setMessage("Titre de l'objectif enregistré.");
+      } else if (payload.commission_error) {
+        setMessage(
+          `Réalisé enregistré. Le recalcul des commissions n'a pas abouti : ${payload.commission_error}`
+        );
+        setMessageType("error");
+        setEditor(null);
+        await loadData({ background: true });
+        return;
+      } else if (payload.commission_recalculated) {
+        setMessage("Réalisé enregistré. Les commissions ont été recalculées.");
+      } else {
+        setMessage("Réalisé enregistré.");
+      }
       setMessageType("success");
       setEditor(null);
       await loadData({ background: true });
@@ -972,7 +990,15 @@ export default function AdminCommissionsPageClient() {
                         Progression {objective.progress_percent ?? 0} % : réalisé divisé par la cible.
                       </span>
                       {objective.updated_by_name ? (
-                        <span>Dernière modification enregistrée : {objective.updated_by_name}</span>
+                        <span>
+                          Dernière modification enregistrée : {objective.updated_by_name}
+                          {objective.updated_at
+                            ? ` · ${new Date(objective.updated_at).toLocaleString("fr-CA", {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })}`
+                            : ""}
+                        </span>
                       ) : null}
                     </div>
                     <div className="commissions-list-actions">

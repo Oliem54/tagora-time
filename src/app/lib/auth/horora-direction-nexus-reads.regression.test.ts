@@ -170,6 +170,7 @@ describe("Direction Nexus handoff reads", () => {
 
   it("saves fleet and effectifs from the Nexus session when the role already allows it", () => {
     const fleet = read("src/app/direction/ressources/vehicules/page.tsx");
+    const trailers = read("src/app/direction/ressources/remorques/page.tsx");
     const effectifs = read("src/app/direction/effectifs/DirectionEffectifsClient.tsx");
     const fleetSave = sliceBetween(fleet, "async function handleSubmit", "async function handleDelete");
     const effectifsMutation = sliceBetween(
@@ -179,6 +180,10 @@ describe("Direction Nexus handoff reads", () => {
     );
     const fleetApi = read("src/app/api/direction/ressources/fleet/route.ts");
 
+    expect(trailers).toContain("hororaNexusSessionRequestInit");
+    expect(trailers).toContain("/api/direction/ressources/fleet");
+    expect(trailers).not.toContain("supabase.from");
+    expect(trailers).not.toContain("window.confirm");
     expect(fleetSave).toContain("hororaNexusSessionRequestInit");
     expect(fleetSave).not.toContain("supabase.auth.getSession");
     expect(fleetSave).not.toContain("Authorization");

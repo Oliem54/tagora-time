@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import HeaderTagora from "@/app/components/HeaderTagora";
-import { supabase } from "@/app/lib/supabase/client";
+import HororaActionConfirm from "@/app/components/horora/HororaActionConfirm";
+import {
+  hororaNexusSessionRequestInit,
+  redirectToNexusLoginIfUnauthenticated,
+} from "@/app/lib/auth/horora-nexus-session.client";
 
 type Remorque = {
   id: number;
@@ -27,24 +31,30 @@ export default function Page() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
 
   const fetchRemorques = useCallback(async () => {
     setLoading(true);
     setMessage("");
 
-    const res = await supabase
-      .from("remorques")
-      .select("*")
-      .order("id", { ascending: true });
-
-    if (res.error) {
-      setMessage(`Erreur chargement: ${res.error.message}`);
+    const res = await fetch("/api/direction/ressources/fleet", hororaNexusSessionRequestInit());
+    if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+      setRemorques([]);
+      setLoading(false);
+      return;
+    }
+    const payload = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      remorques?: Remorque[];
+    };
+    if (!res.ok) {
+      setMessage(payload.error ?? "Erreur chargement.");
       setRemorques([]);
       setLoading(false);
       return;
     }
 
-    setRemorques((res.data as Remorque[]) || []);
+    setRemorques(payload.remorques ?? []);
     setLoading(false);
   }, []);
 
@@ -68,27 +78,39 @@ export default function Page() {
       setMessage("Le nom est obligatoire.");
       return;
     }
+    if (!form.plaque.trim()) {
+      setMessage("La plaque est obligatoire.");
+      return;
+    }
 
     setSaving(true);
     setMessage("");
 
     const payload = {
+      resource_kind: "remorque",
       nom: form.nom.trim(),
-      plaque: form.plaque.trim() || null,
+      plaque: form.plaque.trim(),
       description: form.description.trim() || null,
       actif: form.actif,
     };
 
-    let res;
-
-    if (editingId) {
-      res = await supabase.from("remorques").update(payload).eq("id", editingId);
-    } else {
-      res = await supabase.from("remorques").insert([payload]);
+    const res = await fetch(
+      editingId
+        ? `/api/direction/ressources/fleet/${editingId}`
+        : "/api/direction/ressources/fleet",
+      hororaNexusSessionRequestInit({
+        method: editingId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+    );
+    if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+      setSaving(false);
+      return;
     }
-
-    if (res.error) {
-      setMessage(`Erreur sauvegarde: ${res.error.message}`);
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      setMessage(body.error ?? "Erreur sauvegarde.");
       setSaving(false);
       return;
     }
@@ -112,17 +134,24 @@ export default function Page() {
   }
 
   async function handleDelete(id: number) {
-    const ok = window.confirm("Supprimer cette remorque ?");
-    if (!ok) return;
-
     setMessage("");
+    setSaving(true);
 
-    const res = await supabase.from("remorques").delete().eq("id", id);
-
-    if (res.error) {
-      setMessage(`Erreur suppression: ${res.error.message}`);
+    const res = await fetch(
+      `/api/direction/ressources/fleet/${id}?kind=remorque`,
+      hororaNexusSessionRequestInit({ method: "DELETE" })
+    );
+    if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+      setSaving(false);
       return;
     }
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) {
+      setMessage(body.error ?? "Erreur suppression.");
+      setSaving(false);
+      return;
+    }
+    setSaving(false);
 
     setMessage("Remorque supprimée.");
 
@@ -138,6 +167,32 @@ export default function Page() {
       <HeaderTagora />
 
       <div style={{ maxWidth: 1200, margin: "0 auto", padding: "30px 20px 60px" }}>
+        <style>{`
+          .remorque-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 24px; }
+          .remorque-table { width: 100%; overflow-x: auto; }
+          @media (max-width: 800px) {
+            .remorque-grid { grid-template-columns: 1fr; }
+          }
+        `}</style>
+        <HororaActionConfirm
+          request={
+            pendingDeleteId === null
+              ? null
+              : {
+                  title: "Supprimer cette remorque ?",
+                  detail: "La remorque disparaît de la flotte. Les opérations déjà enregistrées ne sont pas recalculées.",
+                  confirmLabel: "Supprimer",
+                  run: async () => {},
+                }
+          }
+          busy={saving}
+          onCancel={() => setPendingDeleteId(null)}
+          onConfirm={() => {
+            const id = pendingDeleteId;
+            setPendingDeleteId(null);
+            if (id !== null) void handleDelete(id);
+          }}
+        />
         <div style={cardHeaderStyle}>
           <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap" }}>
             <div>
@@ -155,7 +210,7 @@ export default function Page() {
           {message && <div style={messageStyle}>{message}</div>}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr", gap: 24 }}>
+        <div className="remorque-grid">
           <section style={cardStyle}>
             <h2 style={sectionTitleStyle}>
               {editingId ? "Modifier" : "Ajouter"} une remorque
@@ -214,6 +269,7 @@ export default function Page() {
             {loading ? (
               <p>Chargement...</p>
             ) : (
+              <div className="remorque-table">
               <table style={tableStyle}>
                 <thead>
                   <tr>
@@ -232,13 +288,14 @@ export default function Page() {
                       <td>{r.plaque}</td>
                       <td>{r.actif ? "Oui" : "Non"}</td>
                       <td>
-                        <button onClick={() => handleEdit(r)}>Appliquer les changements</button>
-                        <button onClick={() => handleDelete(r.id)}>Supprimer</button>
+                        <button type="button" onClick={() => handleEdit(r)}>Modifier</button>
+                        <button type="button" onClick={() => setPendingDeleteId(r.id)}>Supprimer</button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </section>
         </div>

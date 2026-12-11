@@ -163,6 +163,9 @@ export default function DirectionPaieCompagniesOperationalPage() {
                 </div>
               </div>
             </div>
+            <p className="tagora-note" style={{ marginTop: 12, marginBottom: 0 }}>
+              Cette vue Direction additionne les heures de la période. Elle ne sépare pas Oliem et Titan : la répartition par entreprise est sur la page Admin.
+            </p>
             {rowCapReached ? (
               <p className="tagora-note" style={{ marginTop: 12, marginBottom: 0 }}>
                 Affichage limite a {OPERATIONAL_QUERY_LIMIT} lignes pour cette periode. Les

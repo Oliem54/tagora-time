@@ -7,6 +7,7 @@ import {
   deriveObjectiveStatus,
 } from "@/app/lib/commissions/calculate.server";
 import { todayIsoLocal } from "@/app/lib/commissions/commissions.shared";
+import { recalculateObjectiveCommissions } from "@/app/lib/commissions/recalculate.server";
 import {
   getUserDisplayName,
   loadChauffeurLabels,
@@ -233,10 +234,23 @@ export async function PATCH(
       );
     }
 
+    let commissionRecalculated = false;
+    let commissionError: string | null = null;
+    if (replacesAchieved) {
+      const recalc = await recalculateObjectiveCommissions(supabase, id, todayIsoLocal());
+      if ("error" in recalc) {
+        commissionError = recalc.error;
+      } else {
+        commissionRecalculated = true;
+      }
+    }
+
     return NextResponse.json({
       objective: mapDirectionObjectiveOperationalRow(
         objectiveOperational.data as Record<string, unknown>
       ),
+      commission_recalculated: commissionRecalculated,
+      commission_error: commissionError,
     });
   } catch (error) {
     return NextResponse.json(
