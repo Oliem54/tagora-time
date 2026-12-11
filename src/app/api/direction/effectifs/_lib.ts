@@ -436,23 +436,29 @@ function collectClipsForWindow(
     if (ov?.kind === "exclude") continue;
 
     let slice = getChauffeurDaySlice(row, win.weekday);
-    if (ov?.kind === "slice") {
-      slice = {
-        active: true,
-        start: ov.start,
-        end: ov.end,
-      };
+    const ranges: { start: string; end: string }[] = [];
+    if (ov?.kind === "segments") {
+      ranges.push(...ov.ranges);
+    } else {
+      if (ov?.kind === "slice") {
+        slice = {
+          active: true,
+          start: ov.start,
+          end: ov.end,
+        };
+      }
+      if (slice.active && slice.start && slice.end) {
+        ranges.push({ start: slice.start, end: slice.end });
+      }
     }
+    for (const range of ranges) {
     if (
-      !slice.active ||
-      !slice.start ||
-      !slice.end ||
-      !rangesOverlap(slice.start, slice.end, win.startLocal, win.endLocal)
+      !rangesOverlap(range.start, range.end, win.startLocal, win.endLocal)
     ) {
       continue;
     }
-    const es = toMinutes(slice.start);
-    const ee = toMinutes(slice.end);
+    const es = toMinutes(range.start);
+    const ee = toMinutes(range.end);
     if (Number.isNaN(es) || Number.isNaN(ee) || ee <= es) continue;
     const a = Math.max(es, ws);
     const b = Math.min(ee, we);
@@ -461,6 +467,7 @@ function collectClipsForWindow(
       if (!seenId.has(emp.id)) {
         seenId.add(emp.id);
       }
+    }
     }
   }
 

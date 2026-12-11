@@ -3,7 +3,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
-import { supabase } from "../../../lib/supabase/client";
+import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 import { useCurrentAccess } from "../../../hooks/useCurrentAccess";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
 import SectionCard from "@/app/components/ui/SectionCard";
@@ -176,59 +176,40 @@ export default function DossierPage() {
     return String(dossierId);
   }, [dossierId, interventionMetadata.linkedOperationId, proofModuleSource]);
 
-  const fetchDossier = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("dossiers")
-      .select("id, nom, client, description, nb_photos, nb_notes, nb_fichiers")
-      .eq("id", dossierId)
-      .single();
-
-    if (error) {
+  const fetchDossierBundle = useCallback(async () => {
+    const response = await fetch(
+      `/api/employe/dossiers/${dossierId}`,
+      hororaNexusSessionRequestInit()
+    );
+    const payload = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      dossier?: Dossier;
+      notes?: Note[];
+      photos?: Photo[];
+      documentsVisible?: boolean;
+    };
+    if (!response.ok || !payload.dossier) {
       setFeedback(
-        "Cette intervention n est pas accessible avec votre session actuelle ou n existe plus."
+        payload.error ??
+          "Cette intervention n est pas accessible avec votre session actuelle ou n existe plus."
       );
       setDossier(null);
+      setNotes([]);
+      setPhotos([]);
       return false;
     }
-
-    setDossier(data);
-    return true;
-  }, [dossierId]);
-
-  const fetchNotes = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("notes_dossier")
-      .select("*")
-      .eq("dossier_id", dossierId)
-      .order("created_at", { ascending: false });
-
-    if (error) {
+    setDossier(payload.dossier);
+    if (payload.documentsVisible) {
+      setNotes(payload.notes ?? []);
+      setPhotos(payload.photos ?? []);
+    } else {
       setNotes([]);
-      setDocumentsNotice(
-        "Les notes et fichiers de cette intervention sont limites sur votre compte."
-      );
-      return;
-    }
-
-    setNotes(data || []);
-  }, [dossierId]);
-
-  const fetchPhotos = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("photos_dossier")
-      .select("*")
-      .eq("dossier_id", dossierId)
-      .order("id", { ascending: false });
-
-    if (error) {
       setPhotos([]);
       setDocumentsNotice(
-        "Les notes et fichiers de cette intervention sont limites sur votre compte."
+        "La permission documents n est pas active sur votre compte. Les notes et medias sont masques, mais l intervention reste consultable."
       );
-      return;
     }
-
-    setPhotos(data || []);
+    return true;
   }, [dossierId]);
 
   useEffect(() => {
@@ -249,25 +230,13 @@ export default function DossierPage() {
       setFeedback("");
       setDocumentsNotice("");
 
-      const dossierLoaded = await fetchDossier();
-
-      if (dossierLoaded && canUseDocuments) {
-        await Promise.all([fetchNotes(), fetchPhotos()]);
-      } else {
-        setNotes([]);
-        setPhotos([]);
-        if (!canUseDocuments) {
-          setDocumentsNotice(
-            "La permission documents n est pas active sur votre compte. Les notes et medias sont masques, mais l intervention reste consultable."
-          );
-        }
-      }
+      await fetchDossierBundle();
 
       setLoading(false);
     }
 
     void init();
-  }, [accessLoading, canUseDocuments, canUseDossiers, dossierId, fetchDossier, fetchNotes, fetchPhotos, router, userId]);
+  }, [accessLoading, canUseDossiers, dossierId, fetchDossierBundle, router, userId]);
 
   const handleAddNote = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -282,61 +251,40 @@ export default function DossierPage() {
       return;
     }
 
-    const { error } = await supabase.from("notes_dossier").insert([
-      {
-        dossier_id: dossierId,
-        contenu,
-        user_id: user.id,
-      },
-    ]);
-
-    if (error) {
+    const response = await fetch(
+      `/api/employe/dossiers/${dossierId}/notes`,
+      hororaNexusSessionRequestInit({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contenu }),
+      })
+    );
+    if (!response.ok) {
       setFeedback(
         "Impossible d ajouter la note. Verifie la permission documents sur ce compte."
       );
       return;
     }
 
-    await supabase
-      .from("dossiers")
-      .update({
-        nb_notes: (dossier?.nb_notes || 0) + 1,
-      })
-      .eq("id", dossierId);
-
     setContenu("");
     setFeedback("");
-    await fetchDossier();
-    await fetchNotes();
+    await fetchDossierBundle();
   };
 
   const handleDeletePhoto = async (photoId: number, imageUrl: string) => {
     const confirmation = window.confirm("Supprimer ce fichier ?");
     if (!confirmation) return;
 
-    const { error } = await supabase.from("photos_dossier").delete().eq("id", photoId);
-
-    if (error) {
+    const response = await fetch(
+      `/api/employe/dossiers/${dossierId}/photos/${photoId}`,
+      hororaNexusSessionRequestInit({ method: "DELETE" })
+    );
+    if (!response.ok) {
       setFeedback("Impossible de supprimer ce fichier pour le moment.");
       return;
     }
 
-    const deletedVideo = isVideo(imageUrl);
-    const deletedAudio = isAudio(imageUrl);
-
-    await supabase
-      .from("dossiers")
-      .update({
-        nb_photos: deletedVideo
-          || deletedAudio
-          ? dossier?.nb_photos || 0
-          : Math.max((dossier?.nb_photos || 0) - 1, 0),
-        nb_fichiers: Math.max((dossier?.nb_fichiers || 0) - 1, 0),
-      })
-      .eq("id", dossierId);
-
-    await fetchDossier();
-    await fetchPhotos();
+    await fetchDossierBundle();
   };
 
   if (accessLoading || loading) {

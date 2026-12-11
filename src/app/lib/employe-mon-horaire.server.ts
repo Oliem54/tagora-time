@@ -78,6 +78,12 @@ function effectiveWorkSlice(
     }
     return { kind: "off" };
   }
+  if (o?.kind === "segments" && o.ranges.length > 0) {
+    const start = o.ranges.reduce((min, range) => (range.start < min ? range.start : min), o.ranges[0].start);
+    const end = o.ranges.reduce((max, range) => (range.end > max ? range.end : max), o.ranges[0].end);
+    if (end > start) return { kind: "work", start, end };
+    return { kind: "off" };
+  }
   if (!slice.active || !slice.start || !slice.end) return { kind: "off" };
   return { kind: "work", start: slice.start, end: slice.end };
 }
@@ -174,6 +180,9 @@ function statusForDay(
   }
 
   const o = overrideMap.get(dateIso)?.get(selfId);
+  if (o?.kind === "segments") {
+    return { statusKey: "modified", statusLabel: "Horaire modifié (demande approuvée)", note: null };
+  }
   if (o?.kind === "slice") {
     const habitual = getChauffeurDaySlice(selfRow, effectifsWeekdayIndexFromIso(dateIso));
     if (

@@ -1,15 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildApprovedOverrideMap,
   overrideFromApprovedRequest,
   type EffectifsScheduleRequest,
+  type EffectifsScheduleRequestType,
 } from "./effectifs-schedule-request.shared";
 
-function approvedPartial(startLocal: string, endLocal: string): EffectifsScheduleRequest {
+function approvedRequest(
+  requestType: EffectifsScheduleRequestType,
+  startLocal: string,
+  endLocal: string,
+  extra: Partial<EffectifsScheduleRequest> = {}
+): EffectifsScheduleRequest {
   return {
-    id: "partial-1",
+    id: "request-1",
     employeeId: 1,
     employeeNom: null,
-    requestType: "partial_absence",
+    requestType,
     requestedDate: "2026-12-11",
     requestedStartDate: null,
     requestedEndDate: null,
@@ -25,7 +32,12 @@ function approvedPartial(startLocal: string, endLocal: string): EffectifsSchedul
     reviewNote: null,
     createdAt: "2026-12-11T12:00:00.000Z",
     updatedAt: "2026-12-11T12:00:00.000Z",
+    ...extra,
   };
+}
+
+function approvedPartial(startLocal: string, endLocal: string) {
+  return approvedRequest("partial_absence", startLocal, endLocal);
 }
 
 describe("overrideFromApprovedRequest partial absence", () => {
@@ -45,5 +57,48 @@ describe("overrideFromApprovedRequest partial absence", () => {
     expect(
       overrideFromApprovedRequest("08:00", "16:00", approvedPartial("07:00", "17:00"))
     ).toEqual({ kind: "exclude" });
+  });
+
+  it("keeps the morning and the afternoon around a middle absence", () => {
+    expect(
+      overrideFromApprovedRequest("08:00", "16:00", approvedPartial("10:00", "12:00"))
+    ).toEqual({
+      kind: "segments",
+      ranges: [
+        { start: "08:00", end: "10:00" },
+        { start: "12:00", end: "16:00" },
+      ],
+    });
+  });
+
+  it("adds extra availability on a day without a habitual shift", () => {
+    const map = buildApprovedOverrideMap(
+      [approvedRequest("available_extra", "18:00", "20:00", { requestedDate: "2026-12-11" })],
+      () => ({ active: false, start: null, end: null }),
+      () => 4
+    );
+    expect(map.get("2026-12-11")?.get(1)).toEqual({
+      kind: "slice",
+      start: "18:00",
+      end: "20:00",
+    });
+  });
+
+  it("exchanges the habitual shifts of the two employees", () => {
+    const map = buildApprovedOverrideMap(
+      [
+        approvedRequest("swap_shift", "13:00", "17:00", {
+          requestedDate: "2026-12-11",
+          targetLocation: "employe:2",
+        }),
+      ],
+      (employeeId) =>
+        employeeId === 1
+          ? { active: true, start: "08:00", end: "12:00" }
+          : { active: true, start: "13:00", end: "17:00" },
+      () => 4
+    );
+    expect(map.get("2026-12-11")?.get(1)).toEqual({ kind: "slice", start: "13:00", end: "17:00" });
+    expect(map.get("2026-12-11")?.get(2)).toEqual({ kind: "slice", start: "08:00", end: "12:00" });
   });
 });

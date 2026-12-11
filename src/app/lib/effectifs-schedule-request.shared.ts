@@ -53,7 +53,22 @@ export type EffectifsScheduleRequest = {
 
 export type EmployeeDayOverride =
   | { kind: "exclude" }
-  | { kind: "slice"; start: string; end: string };
+  | { kind: "slice"; start: string; end: string }
+  | { kind: "segments"; ranges: { start: string; end: string }[] };
+
+export function swapCounterpartEmployeeId(req: EffectifsScheduleRequest): number | null {
+  const match = /^employe:(\d+)$/.exec(req.targetLocation?.trim() ?? "");
+  if (!match) return null;
+  const id = Number(match[1]);
+  if (!Number.isInteger(id) || id < 1 || id === req.employeeId) return null;
+  return id;
+}
+
+export function appendScheduleRequestHistory(previousNote: string | null, line: string): string {
+  const clean = line.trim();
+  const prior = previousNote?.trim() ?? "";
+  return prior ? `${prior}\n${clean}` : clean;
+}
 
 function normalizeTime(value: string | null | undefined): string | null {
   if (!value || typeof value !== "string") return null;
@@ -184,6 +199,7 @@ export function overrideFromApprovedRequest(
     case "day_off":
     case "vacation":
     case "unavailable":
+      return { kind: "exclude" };
     case "partial_absence": {
       if (!(req.startLocal && req.endLocal && req.endLocal > req.startLocal)) {
         return { kind: "exclude" };
@@ -203,16 +219,37 @@ export function overrideFromApprovedRequest(
       if (toMinutes(absenceEnd) >= toMinutes(habitualEnd)) {
         return { kind: "slice", start: habitualStart, end: absenceStart };
       }
-      const morning = toMinutes(absenceStart) - toMinutes(habitualStart);
-      const afternoon = toMinutes(habitualEnd) - toMinutes(absenceEnd);
-      return afternoon >= morning
-        ? { kind: "slice", start: absenceEnd, end: habitualEnd }
-        : { kind: "slice", start: habitualStart, end: absenceStart };
+      return {
+        kind: "segments",
+        ranges: [
+          { start: habitualStart, end: absenceStart },
+          { start: absenceEnd, end: habitualEnd },
+        ],
+      };
     }
-    case "remote_work":
-    case "available_extra":
-      return null;
+    case "available_extra": {
+      if (!(req.startLocal && req.endLocal && req.endLocal > req.startLocal)) return null;
+      const extraStart = req.startLocal;
+      const extraEnd = req.endLocal;
+      const touches =
+        toMinutes(extraEnd) >= toMinutes(habitualStart) &&
+        toMinutes(extraStart) <= toMinutes(habitualEnd);
+      if (touches) {
+        return {
+          kind: "slice",
+          start: minTime(habitualStart, extraStart),
+          end: maxTime(habitualEnd, extraEnd),
+        };
+      }
+      const extra = { start: extraStart, end: extraEnd };
+      const habitual = { start: habitualStart, end: habitualEnd };
+      return toMinutes(extraEnd) < toMinutes(habitualStart)
+        ? { kind: "segments", ranges: [extra, habitual] }
+        : { kind: "segments", ranges: [habitual, extra] };
+    }
     case "swap_shift":
+      return null;
+    case "remote_work":
       return null;
     case "change_shift":
       if (req.startLocal && req.endLocal && req.endLocal > req.startLocal) {
@@ -293,6 +330,37 @@ export function buildApprovedOverrideMap(
     for (const date of listRequestDates(r)) {
       const wd = weekdayIndexForDate(date);
       const slice = getHabitualSlice(r.employeeId, wd);
+      if (r.requestType === "swap_shift") {
+        const counterpart = swapCounterpartEmployeeId(r);
+        const theirs = counterpart == null ? null : getHabitualSlice(counterpart, wd);
+        if (
+          counterpart != null &&
+          slice.active &&
+          slice.start &&
+          slice.end &&
+          theirs?.active &&
+          theirs.start &&
+          theirs.end
+        ) {
+          const m = out.get(date) ?? new Map<number, EmployeeDayOverride>();
+          m.set(r.employeeId, { kind: "slice", start: theirs.start, end: theirs.end });
+          m.set(counterpart, { kind: "slice", start: slice.start, end: slice.end });
+          out.set(date, m);
+        }
+        continue;
+      }
+      if (
+        r.requestType === "available_extra" &&
+        (!slice.active || !slice.start || !slice.end) &&
+        r.startLocal &&
+        r.endLocal &&
+        r.endLocal > r.startLocal
+      ) {
+        const m = out.get(date) ?? new Map<number, EmployeeDayOverride>();
+        m.set(r.employeeId, { kind: "slice", start: r.startLocal, end: r.endLocal });
+        out.set(date, m);
+        continue;
+      }
       if (!slice.active || !slice.start || !slice.end) {
         const m = out.get(date) ?? new Map<number, EmployeeDayOverride>();
         if (

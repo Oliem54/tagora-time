@@ -160,25 +160,28 @@ function collectPlannedClips(
     if (o?.kind === "exclude") continue;
 
     let slice = getScheduleSlice(schedules, emp.id, weekdayIndex);
-    if (o?.kind === "slice") {
-      slice = { active: true, start: o.start, end: o.end };
+    const ranges: { start: string; end: string }[] = [];
+    if (o?.kind === "segments") {
+      ranges.push(...o.ranges);
+    } else {
+      if (o?.kind === "slice") {
+        slice = { active: true, start: o.start, end: o.end };
+      }
+      if (slice.active && slice.start && slice.end) {
+        ranges.push({ start: slice.start, end: slice.end });
+      }
     }
-    if (
-      !slice.active ||
-      !slice.start ||
-      !slice.end ||
-      !rangesOverlap(slice.start, slice.end, winStart, winEnd)
-    ) {
-      continue;
-    }
-    const es = toMinutes(slice.start);
-    const ee = toMinutes(slice.end);
-    if (Number.isNaN(es) || Number.isNaN(ee) || ee <= es) continue;
-    const a = Math.max(es, ws);
-    const b = Math.min(ee, we);
-    if (b > a) {
-      clips.push({ id: emp.id, s: a, e: b });
-      scheduledIds.add(emp.id);
+    for (const range of ranges) {
+      if (!rangesOverlap(range.start, range.end, winStart, winEnd)) continue;
+      const es = toMinutes(range.start);
+      const ee = toMinutes(range.end);
+      if (Number.isNaN(es) || Number.isNaN(ee) || ee <= es) continue;
+      const a = Math.max(es, ws);
+      const b = Math.min(ee, we);
+      if (b > a) {
+        clips.push({ id: emp.id, s: a, e: b });
+        scheduledIds.add(emp.id);
+      }
     }
   }
 

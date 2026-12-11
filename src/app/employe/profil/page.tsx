@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import PasswordUpdateSection from "@/app/components/auth/PasswordUpdateSection";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import { NEXUS_PUBLIC_LOGIN_URL } from "@/app/lib/canonical-domains";
 import { getCompanyLabel } from "@/app/lib/account-requests.shared";
 import { signOutToSwitchAccount } from "@/app/lib/auth/password-mfa.client";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
@@ -86,12 +86,17 @@ export default function EmployeProfilPage() {
           </Link>
         </SectionCard>
 
-        <PasswordUpdateSection
-          title="Securite"
-          subtitle="Mot de passe."
-          submitLabel="Modifier le mot de passe"
-          successMessage="Mot de passe modifie."
-        />
+        <SectionCard
+          title="Mot de passe"
+          subtitle="Identité centrale."
+        >
+          <p style={{ margin: 0, color: "#334155", lineHeight: 1.5 }}>
+            Le mot de passe et l&apos;identité centrale sont gérés par Nexus. HORORA ne les modifie pas.
+          </p>
+          <a className="ui-button ui-button-secondary" href={NEXUS_PUBLIC_LOGIN_URL}>
+            Ouvrir Nexus
+          </a>
+        </SectionCard>
       </div>
     </main>
   );

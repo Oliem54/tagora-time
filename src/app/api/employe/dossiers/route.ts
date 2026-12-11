@@ -7,9 +7,26 @@ import {
   getChauffeurCompanyKey,
   getChauffeurIdForAuthUser,
 } from "@/app/lib/app-alerts-dual-write.server";
+import { listOwnedDossierCards, requireOwnedDossierAccess } from "@/app/lib/employe-dossiers.server";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  try {
+    const access = await requireOwnedDossierAccess(req);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
+    }
+    const dossiers = await listOwnedDossierCards(access.admin, access.user.id);
+    return NextResponse.json({ dossiers });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Erreur serveur." },
+      { status: 500 }
+    );
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {

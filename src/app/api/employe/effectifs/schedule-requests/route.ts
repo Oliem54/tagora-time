@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
       target_department_key = dk;
     }
 
-    const target_location =
+    let target_location =
       body.target_location === null || body.target_location === ""
         ? null
         : String(body.target_location).trim() || null;
@@ -204,7 +204,12 @@ export async function POST(req: NextRequest) {
       }
       start_time = null;
       is_full_day = false;
-    } else if (request_type === "change_shift" || request_type === "partial_absence") {
+    } else if (
+      request_type === "change_shift" ||
+      request_type === "partial_absence" ||
+      request_type === "swap_shift" ||
+      request_type === "available_extra"
+    ) {
       if (!requested_date || !start_time || !end_time) {
         return NextResponse.json(
           { error: "Date, heure début et heure fin sont obligatoires." },
@@ -218,6 +223,20 @@ export async function POST(req: NextRequest) {
       }
       if (em <= sm) {
         return NextResponse.json({ error: ERR_END_AFTER_START }, { status: 400 });
+      }
+      if (request_type === "swap_shift") {
+        const counterpartRaw = body.counterpart_employee_id;
+        const counterpart =
+          typeof counterpartRaw === "number"
+            ? counterpartRaw
+            : Number.parseInt(String(counterpartRaw ?? ""), 10);
+        if (!Number.isInteger(counterpart) || counterpart < 1 || counterpart === employeeId) {
+          return NextResponse.json(
+            { error: "Indiquez la fiche de l'employé avec qui le quart est échangé." },
+            { status: 400 }
+          );
+        }
+        target_location = `employe:${counterpart}`;
       }
       is_full_day = false;
     } else {

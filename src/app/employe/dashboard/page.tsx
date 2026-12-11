@@ -18,8 +18,8 @@ import HororaAppShell from "@/app/components/horora/HororaAppShell";
 import EmployeDashboardWelcome from "@/app/components/horora/EmployeDashboardWelcome";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import { useEmployeePunchSnapshot } from "@/app/hooks/useEmployeePunchSnapshot";
+import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 import { signOutToSwitchAccount } from "@/app/lib/auth/password-mfa.client";
-import { supabase } from "../../lib/supabase/client";
 import SectionCard from "@/app/components/ui/SectionCard";
 import AppCard from "@/app/components/ui/AppCard";
 import InfoRow from "@/app/components/ui/InfoRow";
@@ -29,17 +29,6 @@ import SecondaryButton from "@/app/components/ui/SecondaryButton";
 import HorodateurEmployeeCard from "@/app/components/horodateur/HorodateurEmployeeCard";
 import EmployeePunchGeolocationDialog from "@/app/components/horodateur/EmployeePunchGeolocationDialog";
 import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
-
-type NoteRow = {
-  id: number;
-  dossier_id: number;
-};
-
-type MediaRow = {
-  id: number;
-  dossier_id: number;
-  image_url: string | null;
-};
 
 type DossierCard = {
   id: number;
@@ -56,17 +45,6 @@ type DossierCard = {
   videosCount: number;
   previewUrl: string | null;
 };
-
-function isVideo(url: string) {
-  const lower = url.toLowerCase();
-  return (
-    lower.endsWith(".mp4") ||
-    lower.endsWith(".mov") ||
-    lower.endsWith(".webm") ||
-    lower.endsWith(".avi") ||
-    lower.endsWith(".mkv")
-  );
-}
 
 function getStatutStyle(statut: string) {
   if (statut === "Terminé") {
@@ -161,98 +139,44 @@ export default function EmployeDashboardPage() {
         return;
       }
 
-      const { data: dossiersData, error: dossiersError } = await supabase
-        .from("dossiers")
-        .select("id, nom, client, description, statut, created_at")
-        .eq("user_id", userId)
-        .order("id", { ascending: false });
-
-      if (dossiersError) {
-        alert("Erreur chargement dossiers : " + dossiersError.message);
+      const response = await fetch("/api/employe/dossiers", hororaNexusSessionRequestInit());
+      const payload = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        dossiers?: Array<{
+          id: number;
+          nom: string | null;
+          client: string | null;
+          description: string | null;
+          statut: string;
+          createdAt: string | null;
+          notesCount: number;
+          fichiersCount: number;
+          photosCount: number;
+          videosCount: number;
+          previewUrl: string | null;
+        }>;
+      };
+      if (!response.ok) {
+        alert("Erreur chargement dossiers : " + (payload.error ?? "lecture refusée"));
         setLoading(false);
         return;
       }
 
-      const dossiersFiltres = (dossiersData || []).filter(
-        (dossier) =>
-          dossier.nom?.trim() ||
-          dossier.client?.trim() ||
-          dossier.description?.trim()
-      );
-
-      if (dossiersFiltres.length === 0) {
-        setDossiers([]);
-        setLoading(false);
-        return;
-      }
-
-      const dossierIds = dossiersFiltres.map((d) => d.id);
-
-      const { data: notesData, error: notesError } = await supabase
-        .from("notes_dossier")
-        .select("id, dossier_id")
-        .in("dossier_id", dossierIds);
-
-      if (notesError) {
-        alert("Erreur chargement notes : " + notesError.message);
-        setLoading(false);
-        return;
-      }
-
-      const { data: mediasData, error: mediasError } = await supabase
-        .from("photos_dossier")
-        .select("id, dossier_id, image_url")
-        .in("dossier_id", dossierIds)
-        .order("id", { ascending: false });
-
-      if (mediasError) {
-        alert("Erreur chargement médias : " + mediasError.message);
-        setLoading(false);
-        return;
-      }
-
-      const notesByDossier: Record<number, number> = {};
-      ((notesData as NoteRow[] | null) || []).forEach((note) => {
-        notesByDossier[note.dossier_id] =
-          (notesByDossier[note.dossier_id] || 0) + 1;
-      });
-
-      const mediasByDossier: Record<number, MediaRow[]> = {};
-      ((mediasData as MediaRow[] | null) || []).forEach((media) => {
-        if (!mediasByDossier[media.dossier_id]) {
-          mediasByDossier[media.dossier_id] = [];
-        }
-        mediasByDossier[media.dossier_id].push(media);
-      });
-
-      const cards: DossierCard[] = dossiersFiltres.map((dossier) => {
-        const medias = mediasByDossier[dossier.id] || [];
-
-        const photos = medias.filter(
-          (m) => m.image_url && !isVideo(m.image_url)
-        );
-        const videos = medias.filter(
-          (m) => m.image_url && isVideo(m.image_url)
-        );
-
-        const previewPhoto = photos.length > 0 ? photos[0].image_url! : null;
-
-        return {
-          id: dossier.id,
-          nom: dossier.nom || "Sans nom",
-          client: dossier.client || "-",
-          description: dossier.description || "-",
-          statut: dossier.statut || "Nouveau",
-          createdAt: dossier.created_at || null,
-          typeLabel: getTypeInterventionLabel(dossier.description || ""),
-          referenceLiee: dossier.nom || `#${dossier.id}`,
-          notesCount: notesByDossier[dossier.id] || 0,
-          fichiersCount: medias.length,
-          photosCount: photos.length,
-          videosCount: videos.length,
-          previewUrl: previewPhoto,
-        };
-      });
+      const cards: DossierCard[] = (payload.dossiers ?? []).map((dossier) => ({
+        id: dossier.id,
+        nom: dossier.nom || "Sans nom",
+        client: dossier.client || "-",
+        description: dossier.description || "-",
+        statut: dossier.statut || "Nouveau",
+        createdAt: dossier.createdAt,
+        typeLabel: getTypeInterventionLabel(dossier.description || ""),
+        referenceLiee: dossier.nom || `#${dossier.id}`,
+        notesCount: dossier.notesCount,
+        fichiersCount: dossier.fichiersCount,
+        photosCount: dossier.photosCount,
+        videosCount: dossier.videosCount,
+        previewUrl: dossier.previewUrl,
+      }));
 
       setDossiers(cards);
       setLoading(false);
@@ -271,10 +195,13 @@ export default function EmployeDashboardPage() {
 
     if (!confirmation) return;
 
-    const { error } = await supabase.from("dossiers").delete().eq("id", id);
-
-    if (error) {
-      alert("Erreur : " + error.message);
+    const response = await fetch(
+      `/api/employe/dossiers/${id}`,
+      hororaNexusSessionRequestInit({ method: "DELETE" })
+    );
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      alert("Erreur : " + (payload.error ?? "suppression refusée"));
       return;
     }
 
@@ -282,13 +209,17 @@ export default function EmployeDashboardPage() {
   };
 
   const handleChangeStatut = async (id: number, statut: string) => {
-    const { error } = await supabase
-      .from("dossiers")
-      .update({ statut })
-      .eq("id", id);
-
-    if (error) {
-      alert("Erreur statut : " + error.message);
+    const response = await fetch(
+      `/api/employe/dossiers/${id}`,
+      hororaNexusSessionRequestInit({
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ statut }),
+      })
+    );
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      alert("Erreur statut : " + (payload.error ?? "mise à jour refusée"));
       return;
     }
 

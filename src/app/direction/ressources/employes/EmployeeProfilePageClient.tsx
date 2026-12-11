@@ -452,28 +452,21 @@ export default function EmployeeProfilePageClient({
   }
 
   async function uploadPermisFile(file: File, side: "recto" | "verso") {
-    const safeName = (form.nom.trim() || `chauffeur-${Date.now()}`)
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-");
-    const extension = file.name.split(".").pop() || "jpg";
-    const fileName = `${safeName}-${side}-${Date.now()}.${extension}`;
-    const path = `permis/${fileName}`;
-
-    const uploadRes = await supabase.storage
-      .from("chauffeurs-documents")
-      .upload(path, file, {
-        upsert: true,
-      });
-
-    if (uploadRes.error) {
-      throw new Error(uploadRes.error.message);
+    if (!employeeId || !Number.isFinite(employeeId)) {
+      throw new Error("Enregistrez la fiche avant d'ajouter la photo du permis.");
     }
-
-    const publicUrlRes = supabase.storage
-      .from("chauffeurs-documents")
-      .getPublicUrl(path);
-
-    return publicUrlRes.data.publicUrl;
+    const body = new FormData();
+    body.set("side", side);
+    body.set("file", file);
+    const response = await fetch(
+      `/api/direction/ressources/employes/${employeeId}/permis-photo`,
+      hororaNexusSessionRequestInit({ method: "POST", body })
+    );
+    const payload = (await response.json().catch(() => ({}))) as { url?: string; error?: string };
+    if (!response.ok || !payload.url) {
+      throw new Error(payload.error ?? "Échec de l'envoi de la photo.");
+    }
+    return payload.url;
   }
 
   async function handleRectoUpload(file: File | null) {

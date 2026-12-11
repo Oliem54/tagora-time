@@ -75,6 +75,20 @@ function resolveEffectiveSliceFromRequests(
     return { kind: "off", approvedScheduleException: true };
   }
 
+  if (override?.kind === "segments" && override.ranges.length > 0) {
+    const start = override.ranges.reduce(
+      (min, range) => (range.start < min ? range.start : min),
+      override.ranges[0].start
+    );
+    const end = override.ranges.reduce(
+      (max, range) => (range.end > max ? range.end : max),
+      override.ranges[0].end
+    );
+    if (end > start) {
+      return { kind: "work", start, end, approvedScheduleException: true };
+    }
+  }
+
   if (override?.kind === "slice" && override.start && override.end && override.end > override.start) {
     return {
       kind: "work",

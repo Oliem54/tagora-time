@@ -27,6 +27,7 @@ type DemandesFormState = {
   is_full_day: boolean;
   start_time: string;
   end_time: string;
+  counterpart_employee_id: string;
   reason: string;
 };
 
@@ -144,7 +145,12 @@ function normalizeScheduleRequestPayload(form: DemandesFormState): {
     };
   }
 
-  if (request_type === "partial_absence" || request_type === "change_shift") {
+  if (
+    request_type === "partial_absence" ||
+    request_type === "change_shift" ||
+    request_type === "swap_shift" ||
+    request_type === "available_extra"
+  ) {
     if (!rd || !/^\d{4}-\d{2}-\d{2}$/.test(rd)) {
       return { error: "Indiquez la date concernée.", body: null };
     }
@@ -162,6 +168,10 @@ function normalizeScheduleRequestPayload(form: DemandesFormState): {
         body: null,
       };
     }
+    const counterpart = Number.parseInt(form.counterpart_employee_id.trim(), 10);
+    if (request_type === "swap_shift" && (!Number.isInteger(counterpart) || counterpart < 1)) {
+      return { error: "Indiquez le numéro de fiche de l'autre employé.", body: null };
+    }
     return {
       error: null,
       body: {
@@ -172,6 +182,7 @@ function normalizeScheduleRequestPayload(form: DemandesFormState): {
         is_full_day: false,
         start_time: stRaw,
         end_time: enRaw,
+        counterpart_employee_id: request_type === "swap_shift" ? counterpart : null,
         reason: justification,
       },
     };
@@ -239,6 +250,7 @@ export default function EmployeEffectifsDemandesPage() {
     is_full_day: true,
     start_time: "",
     end_time: "",
+    counterpart_employee_id: "",
     reason: "",
   });
 
@@ -341,6 +353,7 @@ export default function EmployeEffectifsDemandesPage() {
         reason: "",
         start_time: "",
         end_time: "",
+        counterpart_employee_id: "",
         requested_date: "",
         requested_start_date: "",
         requested_end_date: "",
@@ -349,6 +362,33 @@ export default function EmployeEffectifsDemandesPage() {
     } catch {
       setMessage("Les demandes n'ont pas pu être envoyées.");
       setMessageType("error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function cancelRequest(id: string) {
+    setSaving(true);
+    setMessage("");
+    setMessageType(null);
+    try {
+      const res = await fetch(
+        `/api/employe/effectifs/schedule-requests/${id}`,
+        hororaNexusSessionRequestInit({
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "cancelled" }),
+        })
+      );
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setMessage(body?.error ?? "Annulation impossible.");
+        setMessageType("error");
+        return;
+      }
+      setMessage("Demande annulée. L'historique est conservé.");
+      setMessageType("success");
+      await load();
     } finally {
       setSaving(false);
     }
@@ -535,7 +575,9 @@ export default function EmployeEffectifsDemandesPage() {
                           rt === "late_arrival" ||
                           rt === "start_later" ||
                           rt === "partial_absence" ||
-                          rt === "change_shift"
+                          rt === "change_shift" ||
+                          rt === "swap_shift" ||
+                          rt === "available_extra"
                         }
                         value={form.start_time}
                         onChange={(e) => setForm((f) => ({ ...f, start_time: e.target.value }))}
@@ -553,7 +595,9 @@ export default function EmployeEffectifsDemandesPage() {
                         required={
                           rt === "leave_early" ||
                           rt === "partial_absence" ||
-                          rt === "change_shift"
+                          rt === "change_shift" ||
+                          rt === "swap_shift" ||
+                          rt === "available_extra"
                         }
                         value={form.end_time}
                         onChange={(e) => setForm((f) => ({ ...f, end_time: e.target.value }))}
@@ -561,6 +605,20 @@ export default function EmployeEffectifsDemandesPage() {
                     </label>
                   ) : null}
                 </div>
+              ) : null}
+              {rt === "swap_shift" ? (
+                <label className="ui-stack-xs">
+                  <span className="ui-eyebrow">Fiche de l&apos;autre employé</span>
+                  <input
+                    className="tagora-input"
+                    inputMode="numeric"
+                    required
+                    value={form.counterpart_employee_id}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, counterpart_employee_id: e.target.value }))
+                    }
+                  />
+                </label>
               ) : null}
               <label className="ui-stack-xs">
                 <span className="ui-eyebrow">Justification (obligatoire)</span>
@@ -597,6 +655,17 @@ export default function EmployeEffectifsDemandesPage() {
                   — {scheduleRequestTypeLabel(r.requestType)} —{" "}
                   {scheduleRequestStatusLabel(r.status)}
                   {r.reviewNote ? ` — Note : ${r.reviewNote}` : ""}
+                  {r.status === "pending" || r.status === "approved" ? (
+                    <button
+                      type="button"
+                      className="tagora-dark-outline-action"
+                      style={{ marginLeft: 8 }}
+                      disabled={saving}
+                      onClick={() => void cancelRequest(r.id)}
+                    >
+                      Annuler
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ul>

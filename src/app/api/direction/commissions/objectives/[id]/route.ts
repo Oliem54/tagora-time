@@ -239,7 +239,7 @@ export async function PATCH(
     if (replacesAchieved) {
       const recalc = await recalculateObjectiveCommissions(supabase, id, todayIsoLocal());
       if ("error" in recalc) {
-        commissionError = recalc.error;
+        commissionError = recalc.error ?? null;
       } else {
         commissionRecalculated = true;
       }

@@ -1240,7 +1240,10 @@ export default function DirectionEffectifsClient({
     }
   }
 
-  async function handleReviewScheduleRequest(id: string, status: "approved" | "rejected") {
+  async function handleReviewScheduleRequest(
+    id: string,
+    status: "approved" | "rejected" | "cancelled"
+  ) {
     if (!payload?.meta.canEditCoverageWindows || readOnly) return;
     setCalExSaving(true);
     setMessage("");
@@ -1261,7 +1264,13 @@ export default function DirectionEffectifsClient({
         setMessageType("error");
         return;
       }
-      setMessage(status === "approved" ? "Demande approuvée." : "Demande refusée.");
+      setMessage(
+        status === "approved"
+          ? "Demande approuvée."
+          : status === "cancelled"
+            ? "Demande annulée. L'historique est conservé."
+            : "Demande refusée."
+      );
       setMessageType("success");
       await loadEffectifs();
     } finally {
@@ -2662,6 +2671,17 @@ export default function DirectionEffectifsClient({
                               : "—")}{" "}
                           —{" "}
                           {scheduleRequestStatusLabel(req.status)}
+                          {req.status === "approved" ? (
+                            <button
+                              type="button"
+                              className="tagora-dark-outline-action"
+                              style={{ marginLeft: 8 }}
+                              disabled={calExSaving}
+                              onClick={() => void handleReviewScheduleRequest(req.id, "cancelled")}
+                            >
+                              Annuler l&apos;approbation
+                            </button>
+                          ) : null}
                         </li>
                       ))}
                   </ul>
