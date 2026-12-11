@@ -36,6 +36,14 @@ import StatusBadge from "@/app/components/ui/StatusBadge";
 import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
 import FilterBar from "@/app/components/ui/FilterBar";
 
+function recordedDayBounds(isoDate: string) {
+  const start = new Date(`${isoDate}T00:00:00`);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
+  return { start: start.toISOString(), end: end.toISOString() };
+}
+
 type GpsPosition = {
   id: string;
   source_kind: string | null;
@@ -193,9 +201,14 @@ export default function DirectionTerrainPage() {
     }
     setErrorMessage("");
     setDataSourceNotice("");
+    const day = recordedDayBounds(dateFilter);
     const [gpsRes, chauffeursRes, sortiesRes, livraisonsRes, pointagesRes] =
       await Promise.allSettled([
-        supabase.from("direction_terrain_positions").select("id, source_kind, source_label, user_id, chauffeur_id, company_context, latitude, longitude, speed_kmh, gps_status, activity_label, recorded_at, sortie_id, livraison_id, horodateur_event_id, intervention_label, metadata").order("recorded_at", { ascending: false }).limit(2500),
+        (() => {
+          let query = supabase.from("direction_terrain_positions").select("id, source_kind, source_label, user_id, chauffeur_id, company_context, latitude, longitude, speed_kmh, gps_status, activity_label, recorded_at, sortie_id, livraison_id, horodateur_event_id, intervention_label, metadata").order("recorded_at", { ascending: false });
+          if (day) query = query.gte("recorded_at", day.start).lt("recorded_at", day.end);
+          return query.limit(2500);
+        })(),
         supabase.from("chauffeurs").select("id, nom").order("id", { ascending: true }),
         supabase.from("sorties_terrain").select("id, date_sortie, temps_total, company_context").order("date_sortie", { ascending: false }).limit(400),
         fetch("/api/livraisons/session-rows?view=terrain", {
@@ -210,7 +223,9 @@ export default function DirectionTerrainPage() {
       ]);
 
     if (gpsRes.status !== "fulfilled" || gpsRes.value.error) {
-      const fallbackRes = await supabase.from("gps_positions").select("id, user_id, chauffeur_id, company_context, latitude, longitude, speed_kmh, gps_status, activity_label, recorded_at, sortie_id, livraison_id, horodateur_event_id, intervention_label, metadata").order("recorded_at", { ascending: false }).limit(2500);
+      let fallbackQuery = supabase.from("gps_positions").select("id, user_id, chauffeur_id, company_context, latitude, longitude, speed_kmh, gps_status, activity_label, recorded_at, sortie_id, livraison_id, horodateur_event_id, intervention_label, metadata").order("recorded_at", { ascending: false });
+      if (day) fallbackQuery = fallbackQuery.gte("recorded_at", day.start).lt("recorded_at", day.end);
+      const fallbackRes = await fallbackQuery.limit(2500);
 
       if (fallbackRes.error) {
         setGpsPositions([]);
@@ -249,7 +264,7 @@ export default function DirectionTerrainPage() {
     setLastRefreshAt(new Date().toISOString());
     setLoading(false);
     setRefreshing(false);
-  }, []);
+  }, [dateFilter]);
 
   useEffect(() => {
     if (accessLoading || !user || blocked) return;

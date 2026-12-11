@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import JSZip from "jszip";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import HeaderTagora from "@/app/components/HeaderTagora";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
 import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
@@ -107,7 +108,8 @@ export default function LivraisonArchivesPage() {
   const { user, loading: accessLoading, hasPermission, role } = useCurrentAccess();
   const blocked = !accessLoading && !!user && !hasPermission("livraisons");
 
-  const [search, setSearch] = useState("");
+  const requestedSearch = useSearchParams().get("search")?.trim() ?? "";
+  const [search, setSearch] = useState(requestedSearch);
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("");
   const [dateDebut, setDateDebut] = useState("");
