@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 
 /**
- * A Nexus handoff cookie may read Effectifs. It is not write authorization.
- * Effectifs mutations stay closed unless a later explicit guard allows them.
+ * The Nexus handoff cookie is the HORORA session.
+ * A direction or admin membership may write Effectifs.
+ * The route still refuses every other role. The cookie name is not a refusal.
  */
 export function nexusHandoffBlocksEffectifsMutation(
-  sessionSource: string | null | undefined
+  _sessionSource: string | null | undefined
 ): boolean {
-  return sessionSource === "nexus_handoff";
+  return false;
 }
 
 export function nexusHandoffEffectifsMutationResponse(

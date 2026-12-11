@@ -58,7 +58,6 @@ import {
   hororaNexusSessionRequestInit,
   redirectToNexusLoginIfUnauthenticated,
 } from "@/app/lib/auth/horora-nexus-session.client";
-import { supabase } from "@/app/lib/supabase/client";
 import DirectionEffectifsMonthCalendar from "./DirectionEffectifsMonthCalendar";
 import DirectionEffectifsWeekCoverage from "./DirectionEffectifsWeekCoverage";
 import {
@@ -1047,36 +1046,24 @@ export default function DirectionEffectifsClient({
     };
   }, [payload, liveBoard, todayIso]);
 
-  async function authJsonHeaders(): Promise<HeadersInit | null> {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const token = session?.access_token?.trim() ?? "";
-    if (!token) return null;
-    return {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    };
-  }
-
   async function fetchEffectifsMutation(
     input: string,
     method: "POST" | "PATCH" | "PUT" | "DELETE",
     body?: unknown
-  ): Promise<Response | null> {
-    const headers = await authJsonHeaders();
-    if (!headers) return null;
-    return fetch(input, {
-      method,
-      headers,
-      credentials: "omit",
-      cache: "no-store",
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+  ): Promise<Response> {
+    return fetch(
+      input,
+      hororaNexusSessionRequestInit({
+        method,
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    );
   }
 
-  function refuseEffectifsMutationWithoutSupabaseToken(): void {
-    setMessage("Session expirée. Reconnectez-vous.");
+  function refuseEffectifsMutationWithoutHororaSession(): void {
+    setMessage("Session HORORA requise. Reconnectez-vous.");
     setMessageType("error");
   }
 
@@ -1097,8 +1084,8 @@ export default function DirectionEffectifsClient({
         min_employees: newForm.min_employees,
         active: newForm.active,
       });
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1130,8 +1117,8 @@ export default function DirectionEffectifsClient({
         location_label: editDraft.location_label,
         active: editDraft.active,
       });
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1157,8 +1144,8 @@ export default function DirectionEffectifsClient({
     setMessage("");
     try {
       const res = await fetchEffectifsMutation(`/api/direction/effectifs/${id}`, "DELETE");
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1199,8 +1186,8 @@ export default function DirectionEffectifsClient({
           notes: calExForm.notes.trim() || null,
         }
       );
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1235,8 +1222,8 @@ export default function DirectionEffectifsClient({
         `/api/direction/effectifs/calendar-exceptions/${id}`,
         "DELETE"
       );
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1264,8 +1251,8 @@ export default function DirectionEffectifsClient({
         "PATCH",
         { status }
       );
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1293,8 +1280,8 @@ export default function DirectionEffectifsClient({
         "PUT",
         { closedDays: next, company_key: selectedCompany }
       );
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1330,8 +1317,8 @@ export default function DirectionEffectifsClient({
           active: form.active,
         }
       );
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1457,8 +1444,8 @@ export default function DirectionEffectifsClient({
           active: patch.active,
         }
       );
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as {
@@ -1490,8 +1477,8 @@ export default function DirectionEffectifsClient({
         `/api/direction/effectifs/departments/${id}`,
         "DELETE"
       );
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as {
@@ -1567,8 +1554,8 @@ export default function DirectionEffectifsClient({
         sort_order: newDeptForm.sortOrder,
         active: newDeptForm.active,
       });
-      if (!res) {
-        refuseEffectifsMutationWithoutSupabaseToken();
+      if (redirectToNexusLoginIfUnauthenticated(res.status)) {
+        refuseEffectifsMutationWithoutHororaSession();
         return;
       }
       const body = (await res.json().catch(() => null)) as {

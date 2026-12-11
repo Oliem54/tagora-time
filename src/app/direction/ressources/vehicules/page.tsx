@@ -7,8 +7,6 @@ import {
   hororaNexusSessionRequestInit,
   redirectToNexusLoginIfUnauthenticated,
 } from "@/app/lib/auth/horora-nexus-session.client";
-import { supabase } from "@/app/lib/supabase/client";
-
 type ResourceKind = "vehicule" | "remorque";
 
 type FleetRow = {
@@ -122,18 +120,6 @@ export default function Page() {
   const [message, setMessage] = useState("");
   const [editing, setEditing] = useState<{ kind: ResourceKind; id: number } | null>(null);
 
-  const authHeaders = useCallback(async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const token = session?.access_token;
-    if (!token) return null;
-    return {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    } as Record<string, string>;
-  }, []);
-
   const fetchFleet = useCallback(async () => {
     setLoading(true);
     setMessage("");
@@ -205,12 +191,6 @@ export default function Page() {
       return;
     }
 
-    const headers = await authHeaders();
-    if (!headers) {
-      setMessage("Session expirée : reconnectez-vous.");
-      return;
-    }
-
     setSaving(true);
     setMessage("");
 
@@ -224,11 +204,14 @@ export default function Page() {
 
     try {
       if (editing) {
-        const res = await fetch(`/api/direction/ressources/fleet/${editing.id}`, {
-          method: "PATCH",
-          headers,
-          body: JSON.stringify(body),
-        });
+        const res = await fetch(
+          `/api/direction/ressources/fleet/${editing.id}`,
+          hororaNexusSessionRequestInit({
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          })
+        );
         const payload = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) {
           setMessage(payload.error ?? "Erreur lors de l'enregistrement.");
@@ -238,11 +221,14 @@ export default function Page() {
         setMessage("Modifications enregistrées.");
         resetForm();
       } else {
-        const res = await fetch("/api/direction/ressources/fleet", {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-        });
+        const res = await fetch(
+          "/api/direction/ressources/fleet",
+          hororaNexusSessionRequestInit({
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          })
+        );
         const payload = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) {
           setMessage(payload.error ?? "Erreur lors de la création.");
@@ -268,17 +254,11 @@ export default function Page() {
     const ok = window.confirm(`Supprimer ${label} ?`);
     if (!ok) return;
 
-    const headers = await authHeaders();
-    if (!headers) {
-      setMessage("Session expirée : reconnectez-vous.");
-      return;
-    }
-
     setMessage("");
-    const res = await fetch(`/api/direction/ressources/fleet/${id}?kind=${kind}`, {
-      method: "DELETE",
-      headers: { Authorization: headers.Authorization },
-    });
+    const res = await fetch(
+      `/api/direction/ressources/fleet/${id}?kind=${kind}`,
+      hororaNexusSessionRequestInit({ method: "DELETE" })
+    );
     const payload = (await res.json().catch(() => ({}))) as { error?: string };
 
     if (!res.ok) {

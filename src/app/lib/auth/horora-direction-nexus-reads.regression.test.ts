@@ -168,53 +168,29 @@ describe("Direction Nexus handoff reads", () => {
     expect(profileApi).toContain("delete next.organization_id");
   });
 
-  it("does not authorize fleet or effectifs writes from the Nexus browser session", () => {
+  it("saves fleet and effectifs from the Nexus session when the role already allows it", () => {
     const fleet = read("src/app/direction/ressources/vehicules/page.tsx");
     const effectifs = read("src/app/direction/effectifs/DirectionEffectifsClient.tsx");
-    const fleetHeaders = sliceBetween(fleet, "const authHeaders", "const fetchFleet");
     const fleetSave = sliceBetween(fleet, "async function handleSubmit", "async function handleDelete");
-    const effectifsHeaders = sliceBetween(
+    const effectifsMutation = sliceBetween(
       effectifs,
-      "async function authJsonHeaders",
-      "async function handleCreateWindow"
-    );
-    const effectifsCreate = sliceBetween(
-      effectifs,
-      "async function handleCreateWindow",
-      "async function handleDeleteCalendarException"
-    );
-
-    for (const write of [fleetHeaders, effectifsHeaders]) {
-      expect(write).toContain("supabase.auth.getSession");
-      expect(write).not.toContain("hororaNexusSessionRequestInit");
-    }
-    expect(fleetSave).toContain("authHeaders()");
-    expect(fleetSave).not.toContain("hororaNexusSessionRequestInit");
-    expect(fleetSave).toContain("if (!headers)");
-    expect(effectifsCreate).toContain("fetchEffectifsMutation");
-    expect(effectifsCreate).toContain("if (!res)");
-    expect(effectifsCreate).not.toContain("hororaNexusSessionRequestInit");
-    expect(effectifsCreate).not.toContain("await fetch(");
-  });
-
-  it("blocks an empty Supabase bearer before any Effectifs mutation fetch", () => {
-    const page = read("src/app/direction/effectifs/DirectionEffectifsClient.tsx");
-    const helper = sliceBetween(
-      page,
       "async function fetchEffectifsMutation",
-      "function refuseEffectifsMutationWithoutSupabaseToken"
+      "function refuseEffectifsMutationWithoutHororaSession"
     );
-    const headers = sliceBetween(page, "async function authJsonHeaders", "async function fetchEffectifsMutation");
-    expect(headers).toContain("if (!token) return null");
-    expect(helper.indexOf("if (!headers) return null")).toBeGreaterThan(-1);
-    expect(helper.indexOf("if (!headers) return null")).toBeLessThan(helper.indexOf("return fetch("));
-    expect(helper).toContain('credentials: "omit"');
-    expect(helper).not.toContain("hororaNexusSessionRequestInit");
-    expect(page.split("fetchEffectifsMutation(").length - 1).toBeGreaterThanOrEqual(11);
+    const fleetApi = read("src/app/api/direction/ressources/fleet/route.ts");
+
+    expect(fleetSave).toContain("hororaNexusSessionRequestInit");
+    expect(fleetSave).not.toContain("supabase.auth.getSession");
+    expect(fleetSave).not.toContain("Authorization");
+    expect(fleetApi).toContain('role !== "direction" && role !== "admin"');
+    expect(effectifsMutation).toContain("hororaNexusSessionRequestInit");
+    expect(effectifsMutation).not.toContain("supabase.auth.getSession");
+    expect(effectifsMutation).not.toContain('credentials: "omit"');
+    expect(effectifs.split("fetchEffectifsMutation(").length - 1).toBeGreaterThanOrEqual(11);
   });
 
-  it("refuses Effectifs writes from a nexus_handoff cookie and keeps the read open", () => {
-    expect(nexusHandoffBlocksEffectifsMutation("nexus_handoff")).toBe(true);
+  it("keeps Effectifs writes open for a Nexus session and closed for every other role", () => {
+    expect(nexusHandoffBlocksEffectifsMutation("nexus_handoff")).toBe(false);
     expect(nexusHandoffBlocksEffectifsMutation("local_nexus_fixture")).toBe(false);
     expect(nexusHandoffBlocksEffectifsMutation(null)).toBe(false);
 
@@ -223,6 +199,7 @@ describe("Direction Nexus handoff reads", () => {
     const writePart = route.slice(route.indexOf("export async function POST"));
     expect(readPart).not.toContain("nexusHandoffEffectifsMutationResponse(");
     expect(readPart).toContain("if (!user)");
+    expect(writePart).toContain('role !== "direction" && role !== "admin"');
     expect(writePart).toContain("nexusHandoffEffectifsMutationResponse(sessionSource)");
 
     const mutationFiles = [
