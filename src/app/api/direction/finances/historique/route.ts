@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCommissionsAccess } from "@/app/api/direction/commissions/_lib";
+import { loadAuthorizedWriteCompanies } from "@/app/lib/livraisons/session-company-scope.server";
 
 export const dynamic = "force-dynamic";
 
@@ -33,9 +34,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
   }
 
+  const companies = await loadAuthorizedWriteCompanies(auth.user, auth.organizationId);
   const listed = await auth.supabase.rpc("horora_list_finance_change_events", {
     p_actor: auth.user.id,
     p_organization_id: auth.organizationId,
+    p_company_codes: companies,
   });
 
   if (listed.error) {

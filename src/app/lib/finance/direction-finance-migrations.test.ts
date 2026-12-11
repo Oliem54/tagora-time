@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+const historyRoute = readFileSync(
+  join(process.cwd(), "src/app/api/direction/finances/historique/route.ts"),
+  "utf8"
+);
 const historySql = readFileSync(
   join(process.cwd(), "supabase/migrations/20261211130000_horora_finance_change_events.sql"),
   "utf8"
@@ -29,10 +33,23 @@ describe("finance migrations prepared and not applied", () => {
     expect(historySql).toContain("source->>'updated_by'");
     expect(historySql).toContain("source->>'created_by'");
     expect(historySql).toContain("auth.uid()::text");
+    expect(historySql).toContain("A delete never copies the author already stored on the row");
+    expect(historySql).toContain("The stored created_by / updated_by belong to the previous author");
+    expect(historySql).toContain("org_id is null or company_context_text is null or actor_id is null");
+    expect(historySql).toContain("from public.sales_objectives so");
+    expect(historySql).toContain("p_company_codes text[]");
+    expect(historySql).toContain("jsonb_exists(");
+    expect(historySql).toContain("'commissions'");
+    expect(historySql).toContain("from auth.users u");
     expect(historySql).toContain("horora_finance_change_payload");
     expect(historySql).toContain("'telephone'");
     expect(historySql).toContain("horora_list_finance_change_events");
-    expect(historySql).toContain("revoke all on function public.horora_list_finance_change_events(uuid, uuid) from authenticated");
+    expect(historySql).toContain(
+      "revoke all on function public.horora_list_finance_change_events(uuid, uuid, text[]) from authenticated"
+    );
+    expect(historySql).not.toContain(
+      "horora_list_finance_change_events(uuid, uuid) from authenticated"
+    );
   });
 
   it("splits daily direction hours by company without a new formula", () => {
@@ -48,6 +65,14 @@ describe("finance migrations prepared and not applied", () => {
     expect(companySql).not.toContain("total_salaire");
     expect(companySql).not.toMatch(/total_salaire|total_benefice|total_titan/);
     expect(companySql).not.toContain("create or replace view public.direction_payroll_operational_summary");
+  });
+
+  it("passes server companies to the history read and ignores a client company", () => {
+    expect(historyRoute).toContain("requireCommissionsAccess");
+    expect(historyRoute).toContain("loadAuthorizedWriteCompanies(auth.user, auth.organizationId)");
+    expect(historyRoute).toContain("p_company_codes: companies");
+    expect(historyRoute).not.toContain("searchParams");
+    expect(historyRoute).not.toContain("req.json");
   });
 
   it("uses the same payable hours as the validated summary", () => {

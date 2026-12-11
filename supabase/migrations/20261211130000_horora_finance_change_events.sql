@@ -3,10 +3,15 @@
 -- Depends on public.sales_objectives, public.commission_entries and public.commission_rules.
 -- public.commission_sale_lines is attached only when that table already exists.
 -- No backfill. Past values that were never stored are not invented.
--- The actor is the HORORA session user already stamped on the row
--- (created_by / updated_by), including a Nexus handoff mapped to that user.
--- auth.uid() is only the fallback when the write itself carries the session.
--- Direct inserts are refused. Update, delete and truncate are refused.
+-- An insert or update records the session actor from horora.actor_user_id,
+-- then the new row's updated_by / created_by, then auth.uid().
+-- A delete never copies the author already stored on the row. It records only
+-- horora.actor_user_id or auth.uid(). Without that session actor, the business
+-- delete still succeeds and no event is written.
+-- An event is written only when both the organization and the company can be
+-- attached. A child row borrows those fields from its sales objective.
+-- A row that still has no organization or no company does not create an event.
+-- Direct inserts are refused. Update, delete and truncate of the event table are refused.
 
 begin;
 
@@ -126,7 +131,12 @@ declare
   source jsonb;
   org_text text;
   company_text text;
+  company_context_text text;
   actor_text text;
+  actor_name_text text;
+  session_actor text;
+  parent_org text;
+  parent_company text;
   org_id uuid;
   company_id uuid;
   actor_id uuid;
@@ -145,12 +155,53 @@ begin
   source := coalesce(payload, previous);
   org_text := nullif(source->>'organization_id', '');
   company_text := nullif(source->>'organization_company_id', '');
-  actor_text := coalesce(
-    nullif(current_setting('horora.actor_user_id', true), ''),
-    nullif(source->>'updated_by', ''),
-    nullif(source->>'created_by', ''),
-    auth.uid()::text
-  );
+  company_context_text := nullif(btrim(source->>'company_context'), '');
+
+  if org_text is null or company_context_text is null then
+    if nullif(source->>'objective_id', '') is not null then
+      begin
+        select so.organization_id::text, nullif(btrim(so.company_context), '')
+          into parent_org, parent_company
+        from public.sales_objectives so
+        where so.id = (source->>'objective_id')::uuid;
+      exception when others then
+        parent_org := null;
+        parent_company := null;
+      end;
+      org_text := coalesce(org_text, parent_org);
+      company_context_text := coalesce(company_context_text, parent_company);
+    end if;
+  end if;
+
+  begin
+    session_actor := nullif(auth.uid()::text, '');
+  exception when others then
+    session_actor := null;
+  end;
+
+  if tg_op = 'DELETE' then
+    -- Session actor only. The stored created_by / updated_by belong to the previous author.
+    actor_text := coalesce(
+      nullif(current_setting('horora.actor_user_id', true), ''),
+      session_actor
+    );
+    actor_name_text := nullif(current_setting('horora.actor_name', true), '');
+  else
+    actor_text := coalesce(
+      nullif(current_setting('horora.actor_user_id', true), ''),
+      nullif(source->>'updated_by', ''),
+      nullif(source->>'created_by', ''),
+      session_actor
+    );
+    actor_name_text := nullif(
+      coalesce(
+        nullif(current_setting('horora.actor_name', true), ''),
+        nullif(source->>'updated_by_name', ''),
+        nullif(source->>'created_by_name', '')
+      ),
+      ''
+    );
+  end if;
 
   begin
     org_id := org_text::uuid;
@@ -164,9 +215,13 @@ begin
   end;
   begin
     actor_id := nullif(actor_text, '')::uuid;
-  exception when invalid_text_representation then
+  exception when others then
     actor_id := null;
   end;
+
+  if org_id is null or company_context_text is null or actor_id is null then
+    return null;
+  end if;
 
   perform set_config('horora.finance_event_internal', '1', true);
   insert into public.horora_finance_change_events (
@@ -183,18 +238,12 @@ begin
   ) values (
     org_id,
     company_id,
-    nullif(source->>'company_context', ''),
+    company_context_text,
     tg_table_name,
     source->>'id',
     lower(tg_op),
     actor_id,
-    nullif(
-      coalesce(
-        nullif(source->>'updated_by_name', ''),
-        nullif(source->>'created_by_name', '')
-      ),
-      ''
-    ),
+    actor_name_text,
     previous,
     payload
   );
@@ -220,7 +269,8 @@ revoke all on function public.horora_finance_change_payload(jsonb) from authenti
 
 create or replace function public.horora_list_finance_change_events(
   p_actor uuid,
-  p_organization_id uuid
+  p_organization_id uuid,
+  p_company_codes text[]
 )
 returns table (
   id uuid,
@@ -258,6 +308,13 @@ as $$
   where p_actor is not null
     and p_organization_id is not null
     and e.organization_id = p_organization_id
+    and e.company_context is not null
+    and exists (
+      select 1
+      from pg_catalog.unnest(coalesce(p_company_codes, array[]::text[])) as allowed(code)
+      where pg_catalog.btrim(allowed.code) <> ''
+        and pg_catalog.btrim(e.company_context) = pg_catalog.btrim(allowed.code)
+    )
     and exists (
       select 1
       from public.organization_memberships m
@@ -266,16 +323,31 @@ as $$
         and m.status = 'active'
         and m.role in ('organization_owner', 'organization_admin', 'direction')
     )
+    and exists (
+      select 1
+      from auth.users u
+      where u.id = p_actor
+        and (
+          coalesce(u.raw_app_meta_data ->> 'role', '') = 'admin'
+          or (
+            coalesce(u.raw_app_meta_data ->> 'role', '') = 'direction'
+            and pg_catalog.jsonb_exists(
+              coalesce(u.raw_app_meta_data -> 'permissions', '[]'::jsonb),
+              'commissions'
+            )
+          )
+        )
+    )
   order by e.recorded_at desc
   limit 200;
 $$;
 
-comment on function public.horora_list_finance_change_events(uuid, uuid) is
-  'Lists future finance events for the caller organization only. The API passes the HORORA session actor.';
+comment on function public.horora_list_finance_change_events(uuid, uuid, text[]) is
+  'Lists future finance events for the caller organization, authorized companies, and finance permission. The API passes the HORORA session actor and server-derived companies.';
 
-revoke all on function public.horora_list_finance_change_events(uuid, uuid) from public;
-revoke all on function public.horora_list_finance_change_events(uuid, uuid) from anon;
-revoke all on function public.horora_list_finance_change_events(uuid, uuid) from authenticated;
+revoke all on function public.horora_list_finance_change_events(uuid, uuid, text[]) from public;
+revoke all on function public.horora_list_finance_change_events(uuid, uuid, text[]) from anon;
+revoke all on function public.horora_list_finance_change_events(uuid, uuid, text[]) from authenticated;
 
 do $$
 begin
@@ -283,7 +355,7 @@ begin
     execute 'revoke all on table public.horora_finance_change_events from service_role';
     execute 'revoke truncate on table public.horora_finance_change_events from service_role';
     execute 'revoke all on function public.horora_record_finance_change() from service_role';
-    execute 'grant execute on function public.horora_list_finance_change_events(uuid, uuid) to service_role';
+    execute 'grant execute on function public.horora_list_finance_change_events(uuid, uuid, text[]) to service_role';
   end if;
 end $$;
 
