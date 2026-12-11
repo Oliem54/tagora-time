@@ -24,6 +24,11 @@ import {
   livraisonCalendarEventStatusClass,
   shiftOperationsCalendarMonth,
 } from "@/app/lib/livraisons/operations-calendar.shared";
+import {
+  employeeOperationsDayHref,
+  employeeOperationsListHref,
+  employeeOperationViewFromParam,
+} from "@/app/lib/livraisons/operation-route.shared";
 
 type Livraison = {
   id: number;
@@ -104,9 +109,6 @@ function getTodayLocalDate() {
   return `${year}-${month}-${day}`;
 }
 
-function operationViewFromSearchParam(view: string | null): "livraisons" | "ramassages" {
-  return view === "ramassages" ? "ramassages" : "livraisons";
-}
 
 export default function EmployeLivraisonsPage() {
   const router = useRouter();
@@ -137,7 +139,7 @@ export default function EmployeLivraisonsPage() {
     Record<number, string>
   >({});
   const [operationView, setOperationView] = useState<"livraisons" | "ramassages">(() =>
-    operationViewFromSearchParam(viewParam)
+    employeeOperationViewFromParam(viewParam)
   );
   const [viewMode, setViewMode] = useState<"liste" | "calendrier">("calendrier");
   const [calendarDate, setCalendarDate] = useState(new Date());
@@ -150,8 +152,13 @@ export default function EmployeLivraisonsPage() {
   const canManagePlanning = false;
 
   useEffect(() => {
-    setOperationView(operationViewFromSearchParam(viewParam));
+    setOperationView(employeeOperationViewFromParam(viewParam));
   }, [viewParam]);
+
+  function chooseOperationView(next: "livraisons" | "ramassages") {
+    setOperationView(next);
+    router.replace(employeeOperationsListHref(next));
+  }
 
   const chargerLivraisons = useCallback(async () => {
     const response = await fetch(
@@ -259,12 +266,12 @@ export default function EmployeLivraisonsPage() {
       map[dateStr].push({
         id: entry.id,
         label: `${label}${timeSuffix}`,
-        href: `/employe/livraisons/jour?date=${dateStr}`,
+        href: employeeOperationsDayHref(dateStr, operationView),
         eventClassName: livraisonCalendarEventStatusClass(entry.statut),
       });
     }
     return map;
-  }, [filteredOrdered]);
+  }, [filteredOrdered, operationView]);
   const navButtonBase: React.CSSProperties = {
     minHeight: 40,
     padding: "10px 16px",
@@ -466,9 +473,9 @@ export default function EmployeLivraisonsPage() {
             type="button"
             onPointerUp={(event) => {
               event.preventDefault();
-              setOperationView("livraisons");
+              chooseOperationView("livraisons");
             }}
-            onClick={() => setOperationView("livraisons")}
+            onClick={() => chooseOperationView("livraisons")}
             style={{ ...navButtonBase, ...getButtonTone(operationView === "livraisons") }}
           >
             Livraisons
@@ -477,9 +484,9 @@ export default function EmployeLivraisonsPage() {
             type="button"
             onPointerUp={(event) => {
               event.preventDefault();
-              setOperationView("ramassages");
+              chooseOperationView("ramassages");
             }}
-            onClick={() => setOperationView("ramassages")}
+            onClick={() => chooseOperationView("ramassages")}
             style={{ ...navButtonBase, ...getButtonTone(operationView === "ramassages") }}
           >
             Ramassages
@@ -571,7 +578,7 @@ export default function EmployeLivraisonsPage() {
                 onNextMonth={() =>
                   setCalendarDate(shiftOperationsCalendarMonth(calendarDate, 1))
                 }
-                dayHref={(isoDate) => `/employe/livraisons/jour?date=${isoDate}`}
+                dayHref={(isoDate) => employeeOperationsDayHref(isoDate, operationView)}
                 eventsByDate={calendarEventsByDate}
                 navAriaLabel={
                   operationView === "ramassages"

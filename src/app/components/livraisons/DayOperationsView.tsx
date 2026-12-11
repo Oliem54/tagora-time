@@ -124,14 +124,17 @@ function isRamassageRow(row: Row): boolean {
 }
 
 function getDayOpsCopy(area: Props["area"], mode: DayOperationsMode) {
-  const listPath =
-    mode === "ramassage"
+  const employeePickup = area === "employe" && mode === "ramassage";
+  const listPath = employeePickup
+    ? "/employe/livraisons?view=ramassages"
+    : mode === "ramassage"
       ? "/direction/ramassages"
       : area === "direction"
         ? "/direction/livraisons"
         : "/employe/livraisons";
-  const jourBasePath =
-    mode === "ramassage"
+  const jourBasePath = employeePickup
+    ? "/employe/livraisons/jour"
+    : mode === "ramassage"
       ? "/direction/ramassages/jour"
       : area === "direction"
         ? "/direction/livraisons/jour"
@@ -3307,8 +3310,8 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
                     remorque: String(selected.row.remorque_id || selected.row.remorque || ""),
                     chauffeur: String(selected.row.chauffeur_id || selected.row.chauffeur || ""),
                     linkPath:
-                      selected.type === "ramassage"
-                        ? `${modeCopy.jourBasePath}?date=${encodeURIComponent(dateIso)}`
+                      area === "employe" && operationMode === "ramassage"
+                        ? `${modeCopy.jourBasePath}?date=${encodeURIComponent(dateIso)}&view=ramassages`
                         : `${modeCopy.jourBasePath}?date=${encodeURIComponent(dateIso)}`,
                   }}
                 />
