@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import HororaWorkspaceFrame from "@/app/components/horora/HororaWorkspaceFrame";
 
 export const metadata: Metadata = {
   title: "Refacturation intercompagnies",
@@ -11,5 +12,9 @@ export default function DirectionFacturationTitanLayout({
 }: {
   children: ReactNode;
 }) {
-  return children;
+  return (
+    <HororaWorkspaceFrame workspace="direction" active="facturation">
+      {children}
+    </HororaWorkspaceFrame>
+  );
 }

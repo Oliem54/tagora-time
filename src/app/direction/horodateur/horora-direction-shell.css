@@ -833,6 +833,39 @@
   }
 }
 
+.horodateur-direction-manual-grid,
+.horodateur-direction-stats-grid {
+  display: grid;
+  align-items: end;
+  gap: var(--ui-space-3);
+  min-width: 0;
+}
+
+.horodateur-direction-manual-grid {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) auto;
+}
+
+.horodateur-direction-manual-grid button {
+  white-space: nowrap;
+}
+
+.horodateur-direction-stats-grid {
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 0.8fr));
+  align-items: stretch;
+  gap: var(--ui-space-4);
+}
+
+@media (max-width: 800px) {
+  .horodateur-direction-manual-grid,
+  .horodateur-direction-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .horodateur-direction-manual-grid button {
+    white-space: normal;
+  }
+}
+
 @media (max-width: 640px) {
   .horora-payroll-filterbar,
   .horora-payroll-kpi-grid {

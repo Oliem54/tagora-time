@@ -2097,14 +2097,7 @@ export default function DirectionHorodateurPage() {
             </TagoraIconBadge>
           }
         >
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "minmax(220px, 1.2fr) minmax(180px, 0.9fr) auto",
-              gap: "var(--ui-space-3)",
-              alignItems: "end",
-            }}
-          >
+          <div className="horodateur-direction-manual-grid">
             <label className="ui-stack-xs">
               <span className="ui-eyebrow">Employe</span>
               <select
@@ -2142,7 +2135,6 @@ export default function DirectionHorodateurPage() {
             <PrimaryButton
               onClick={() => void handleManualPunch()}
               disabled={isBusy || !hasEmployees}
-              style={{ whiteSpace: "nowrap" }}
             >
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                 <ShieldCheck size={16} />
@@ -2171,14 +2163,7 @@ export default function DirectionHorodateurPage() {
         <details className="horodateur-direction-secondary-panel">
           <summary>Statistiques détaillées</summary>
           <div className="horodateur-direction-secondary-panel-body ui-stack-md">
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(320px, 1.4fr) repeat(3, minmax(180px, 0.8fr))",
-            gap: "var(--ui-space-4)",
-            alignItems: "stretch",
-          }}
-        >
+        <div className="horodateur-direction-stats-grid">
           <AppCard
             className="ui-stack-sm"
             style={{
