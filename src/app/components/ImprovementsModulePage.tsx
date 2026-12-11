@@ -15,6 +15,9 @@ import {
 import AccessNotice from "@/app/components/AccessNotice";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
 import HeaderTagora from "@/app/components/HeaderTagora";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import {
   IMPROVEMENT_MODULE_OPTIONS,
@@ -185,6 +188,8 @@ export default function ImprovementsModulePage() {
   const [statusFilter, setStatusFilter] = useState<ImprovementStatus | "tous">("tous");
   const [loadingItems, setLoadingItems] = useState(false);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [moduleFilter, setModuleFilter] = useState<"tous" | ImprovementModule>("tous");
   const [visibilityScope, setVisibilityScope] = useState<VisibilityScope>("actives");
@@ -369,10 +374,14 @@ export default function ImprovementsModulePage() {
     }
   }
 
-  async function handleArchive(id: number) {
-    if (
-      !window.confirm("Archiver cette amélioration ? Elle ne sera plus visible dans la liste active.")
-    ) {
+  async function handleArchive(id: number, confirmed = false) {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Archiver cette amélioration ?",
+        detail: "Elle ne sera plus visible dans la liste active.",
+        confirmLabel: "Archiver",
+        run: () => handleArchive(id, true),
+      });
       return;
     }
     setActionBusyId(id);
@@ -398,8 +407,14 @@ export default function ImprovementsModulePage() {
     }
   }
 
-  async function handleRestore(id: number) {
-    if (!window.confirm("Remettre cette suggestion dans la liste active ?")) {
+  async function handleRestore(id: number, confirmed = false) {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Remettre cette suggestion dans la liste active ?",
+        detail: "Remettre cette suggestion dans la liste active ?",
+        confirmLabel: "Confirmer",
+        run: () => handleRestore(id, true),
+      });
       return;
     }
     setActionBusyId(id);
@@ -425,12 +440,15 @@ export default function ImprovementsModulePage() {
     }
   }
 
-  async function handleSoftDelete(id: number) {
-    if (
-      !window.confirm(
-        "Supprimer définitivement cette amélioration ?\nCette action est irréversible : la suggestion ne sera plus visible (suppression enregistrée en base)."
-      )
-    ) {
+  async function handleSoftDelete(id: number, confirmed = false) {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Supprimer définitivement cette amélioration ?",
+        detail:
+          "Cette action est irréversible : la suggestion ne sera plus visible (suppression enregistrée en base).",
+        confirmLabel: "Supprimer",
+        run: () => handleSoftDelete(id, true),
+      });
       return;
     }
     setActionBusyId(id);
@@ -479,6 +497,21 @@ export default function ImprovementsModulePage() {
         className="tagora-app-content"
         style={{ maxWidth: 1200, margin: "0 auto", width: "100%" }}
       >
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <HeaderTagora
           title="Ameliorations"
           subtitle="Historique"

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ChangeEvent, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { type FormEvent, ChangeEvent, useMemo, useState } from "react";
 import HeaderTagora from "@/app/components/HeaderTagora";
+import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 
 const interventionTypes = [
   { value: "", label: "Choisir un type" },
@@ -29,6 +31,7 @@ const confirmationResults = [
 ];
 
 export default function NewTerrainFolderPage() {
+  const router = useRouter();
   const [typeIntervention, setTypeIntervention] = useState("");
   const [client, setClient] = useState("");
   const [referenceLiee, setReferenceLiee] = useState("");
@@ -39,6 +42,10 @@ export default function NewTerrainFolderPage() {
   const [incidentUrgence, setIncidentUrgence] = useState("moyenne");
   const [depenseMontant, setDepenseMontant] = useState("");
   const [depenseCategorie, setDepenseCategorie] = useState("");
+  const [notes, setNotes] = useState("");
+  const [livraisonId, setLivraisonId] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [audioFile, setAudioFile] = useState<File | null>(null);
 
@@ -50,6 +57,56 @@ export default function NewTerrainFolderPage() {
   function handleAudioChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
     setAudioFile(file);
+  }
+
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!typeIntervention || !referenceLiee.trim()) {
+      setFeedback("Le type et la référence sont requis.");
+      return;
+    }
+    setSaving(true);
+    setFeedback("");
+    const description = [
+      `type_intervention: ${typeIntervention}`,
+      `reference_liee: ${referenceLiee.trim()}`,
+      contactNom.trim() ? `contact_nom: ${contactNom.trim()}` : "",
+      dateHeure ? `date_heure: ${dateHeure}` : "",
+      kmDepart ? `km_depart: ${kmDepart}` : "",
+      kmArrivee ? `km_arrivee: ${kmArrivee}` : "",
+      notes.trim() ? notes.trim() : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const response = await fetch(
+      "/api/employe/dossiers",
+      hororaNexusSessionRequestInit({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nom: referenceLiee.trim(),
+          client: client.trim(),
+          description,
+          livraison_id: Number(livraisonId) || null,
+        }),
+      })
+    );
+    const payload = (await response.json().catch(() => ({}))) as { id?: number; error?: string };
+    if (!response.ok || !payload.id) {
+      setFeedback(payload.error ?? "Création impossible.");
+      setSaving(false);
+      return;
+    }
+    for (const file of [...selectedFiles, ...(audioFile ? [audioFile] : [])]) {
+      const form = new FormData();
+      form.set("moduleSource", "dossier");
+      form.set("sourceId", String(payload.id));
+      form.set("typePreuve", file.type.startsWith("audio/") ? "voice" : "document");
+      form.set("file", file);
+      form.set("nom", file.name);
+      await fetch("/api/operation-proofs/file", hororaNexusSessionRequestInit({ method: "POST", body: form }));
+    }
+    router.push(`/employe/dossiers/${payload.id}`);
   }
 
   const totalFilesText = useMemo(() => {
@@ -84,7 +141,7 @@ export default function NewTerrainFolderPage() {
               </Link>
             </div>
 
-            <form className="tagora-form-grid">
+            <form className="tagora-form-grid" onSubmit={(event) => void handleCreate(event)}>
               <div>
                 <label className="tagora-field-label">Type d intervention</label>
                 <select
@@ -217,6 +274,8 @@ export default function NewTerrainFolderPage() {
                   rows={5}
                   placeholder="Ajoutez un commentaire ou une note importante"
                   className="tagora-textarea"
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
                 />
               </div>
 
@@ -286,8 +345,20 @@ export default function NewTerrainFolderPage() {
               </div>
 
               <div className="tagora-actions">
-                <button type="submit" className="tagora-dark-action rounded-xl px-6 py-4 text-base font-semibold transition">
-                  Creer l intervention
+                {typeIntervention === "livraison" || typeIntervention === "ramassage" ? (
+                  <label className="tagora-field-label">
+                    Numéro de livraison ou ramassage
+                    <input
+                      className="tagora-input"
+                      inputMode="numeric"
+                      value={livraisonId}
+                      onChange={(event) => setLivraisonId(event.target.value)}
+                    />
+                  </label>
+                ) : null}
+                {feedback ? <p className="tagora-note">{feedback}</p> : null}
+                <button type="submit" className="tagora-dark-action rounded-xl px-6 py-4 text-base font-semibold transition" disabled={saving}>
+                  {saving ? "Création..." : "Creer l intervention"}
                 </button>
 
                 <button type="button" className="tagora-dark-outline-action rounded-xl border px-6 py-4 text-base font-semibold transition">

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
-import { appendScheduleRequestHistory, mapScheduleRequestRow } from "@/app/lib/effectifs-schedule-request.shared";
+import { scheduleCancellationPayrollRefusal } from "@/app/lib/effectifs-schedule-cancellation.server";
+import {
+  appendScheduleRequestHistory,
+  listRequestDates,
+  mapScheduleRequestRow,
+} from "@/app/lib/effectifs-schedule-request.shared";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +58,14 @@ export async function PATCH(
         { error: "Seule une demande en attente ou approuvée peut être annulée." },
         { status: 409 }
       );
+    }
+    const mappedCurrent = mapScheduleRequestRow(row, null);
+    const payrollRefusal = await scheduleCancellationPayrollRefusal(
+      employeeId,
+      mappedCurrent ? listRequestDates(mappedCurrent) : []
+    );
+    if (payrollRefusal) {
+      return NextResponse.json({ error: payrollRefusal }, { status: 409 });
     }
     const currentNote = typeof row.review_note === "string" ? row.review_note : null;
     const updated = await supabase

@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import { fetchHororaNexusSession } from "@/app/lib/auth/horora-nexus-session.client";
 import type { ExceptionBulkMutation } from "@/app/lib/horodateur-v1/horodateur-exception-bulk.shared";
 import "./horodateur-exception-bulk.css";
@@ -46,6 +49,8 @@ export default function HorodateurExceptionBulkConsole() {
   const [progress, setProgress] = useState("");
   const [report, setReport] = useState("");
   const [error, setError] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
     void fetchHororaNexusSession("/api/direction/horodateur/exceptions/bulk")
@@ -103,7 +108,14 @@ export default function HorodateurExceptionBulkConsole() {
     setReport(`${payload.total ?? 0} ligne(s) correspondent aux filtres.`);
   }
 
-  async function run(action: ExceptionBulkMutation | "export") {
+  function bulkConfirmLabel(action: ExceptionBulkMutation) {
+    if (action === "approve") return "Approuver";
+    if (action === "archive") return "Archiver";
+    if (action === "soft_delete") return "Supprimer";
+    return "Confirmer";
+  }
+
+  async function run(action: ExceptionBulkMutation | "export", confirmed = false) {
     if (!companyId) {
       setError("Compagnie obligatoire.");
       return;
@@ -113,10 +125,13 @@ export default function HorodateurExceptionBulkConsole() {
       setError("Aucune ligne sélectionnée.");
       return;
     }
-    if (
-      action !== "export" &&
-      !window.confirm(`Confirmer ${action} sur ${selectedCount} exception(s) ?`)
-    ) {
+    if (action !== "export" && !confirmed) {
+      setPendingConfirm({
+        title: `Confirmer ${action} sur ${selectedCount} exception(s) ?`,
+        detail: `Confirmer ${action} sur ${selectedCount} exception(s) ?`,
+        confirmLabel: bulkConfirmLabel(action),
+        run: () => run(action, true),
+      });
       return;
     }
     setProgress("Action en cours…");
@@ -165,6 +180,21 @@ export default function HorodateurExceptionBulkConsole() {
 
   return (
     <section className="horodateur-exception-bulk" aria-label="Gestion en lot des exceptions">
+      <HororaActionConfirm
+        request={pendingConfirm}
+        busy={confirmBusy}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const request = pendingConfirm;
+          const run = request?.run;
+          if (!run || confirmBusy) return;
+          setConfirmBusy(true);
+          void run().finally(() => {
+            setConfirmBusy(false);
+            setPendingConfirm((current) => (current === request ? null : current));
+          });
+        }}
+      />
       <div className="horodateur-exception-bulk__filters">
         <label>
           Compagnie

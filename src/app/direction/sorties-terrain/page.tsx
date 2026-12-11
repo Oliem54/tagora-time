@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import HeaderTagora from "@/app/components/HeaderTagora";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
 import AccessNotice from "@/app/components/AccessNotice";
 import { supabase } from "@/app/lib/supabase/client";
@@ -54,6 +57,8 @@ export default function Page() {
   const [vehicules, setVehicules] = useState<Row[]>([]);
   const [remorques, setRemorques] = useState<Row[]>([]);
   const [form, setForm] = useState(emptyForm);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const chauffeursLivreurs = useMemo(
     () =>
@@ -355,8 +360,16 @@ export default function Page() {
     });
   }
 
-  async function handleDelete(id: number) {
-    if (!window.confirm("Supprimer cette sortie terrain ?")) return;
+  async function handleDelete(id: number, confirmed = false) {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Supprimer cette sortie terrain ?",
+        detail: "Supprimer cette sortie terrain ?",
+        confirmLabel: "Supprimer",
+        run: () => handleDelete(id, true),
+      });
+      return;
+    }
     const res = await supabase.from("sorties_terrain").delete().eq("id", id);
     if (res.error) {
       setFeedbackMessage(`Erreur suppression: ${res.error.message}`, "error");
@@ -389,6 +402,21 @@ export default function Page() {
 
   return (
     <main className="page-container">
+      <HororaActionConfirm
+        request={pendingConfirm}
+        busy={confirmBusy}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const request = pendingConfirm;
+          const run = request?.run;
+          if (!run || confirmBusy) return;
+          setConfirmBusy(true);
+          void run().finally(() => {
+            setConfirmBusy(false);
+            setPendingConfirm((current) => (current === request ? null : current));
+          });
+        }}
+      />
       <HeaderTagora
         title="Direction sorties terrain"
         subtitle=""
@@ -446,6 +474,16 @@ export default function Page() {
             <div className="tagora-panel" style={{ margin: 0 }}><div className="tagora-label">Pauses non payees</div><div style={{ marginTop: 8, fontWeight: 700 }}>{workSummaryPreview.unpaidBreakText}</div></div>
             <div className="tagora-panel" style={{ margin: 0 }}><div className="tagora-label">Temps payable</div><div style={{ marginTop: 8, fontWeight: 700 }}>{workSummaryPreview.payableText}</div></div>
             <div className="tagora-panel" style={{ margin: 0 }}><div className="tagora-label">Temps facturable</div><div style={{ marginTop: 8, fontWeight: 700 }}>{workSummaryPreview.facturableText}</div></div>
+            <label className="tagora-field" style={{ gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 10 }}>
+              <input
+                type="checkbox"
+                checked={form.refacturer_a_titan}
+                onChange={(event) =>
+                  setForm({ ...form, refacturer_a_titan: event.target.checked })
+                }
+              />
+              <span className="tagora-label" style={{ margin: 0 }}>Refacturer a Titan</span>
+            </label>
             <label className="tagora-field" style={{ gridColumn: "1 / -1" }}><span className="tagora-label">Notes</span><textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="tagora-textarea" /></label>
             <div className="actions-row" style={{ gridColumn: "1 / -1" }}>
               <button type="submit" className="tagora-dark-action" disabled={saving}>{saving ? (editingId ? "Application..." : "Creation...") : editingId ? "Appliquer les changements" : "Creer"}</button>
@@ -463,7 +501,7 @@ export default function Page() {
           {sorties.length === 0 ? <p className="tagora-note">Aucune sortie terrain trouvee.</p> : (
             <div style={{ overflowX: "auto" }}>
               <table style={tableStyle}>
-                <thead><tr><th style={thStyle}>ID</th><th style={thStyle}>Livraison liee</th><th style={thStyle}>Dossier</th><th style={thStyle}>Date</th><th style={thStyle}>Compagnie</th><th style={thStyle}>Chauffeur</th><th style={thStyle}>Vehicule</th><th style={thStyle}>Remorque</th><th style={thStyle}>KM total</th><th style={thStyle}>Presence</th><th style={thStyle}>Non paye</th><th style={thStyle}>Payable</th><th style={thStyle}>Actions</th></tr></thead>
+                <thead><tr><th style={thStyle}>ID</th><th style={thStyle}>Livraison liee</th><th style={thStyle}>Dossier</th><th style={thStyle}>Date</th><th style={thStyle}>Compagnie</th><th style={thStyle}>Chauffeur</th><th style={thStyle}>Vehicule</th><th style={thStyle}>Remorque</th><th style={thStyle}>KM total</th><th style={thStyle}>Presence</th><th style={thStyle}>Non paye</th><th style={thStyle}>Payable</th><th style={thStyle}>Refacturation</th><th style={thStyle}>Actions</th></tr></thead>
                 <tbody>
                   {sorties.map((item) => {
                     const chauffeur = getById(chauffeurs, item.chauffeur_id);
@@ -473,7 +511,7 @@ export default function Page() {
                     const dossier = livraison ? getById(dossiers, livraison.dossier_id) : getById(dossiers, item.dossier_id);
                     const livraisonLabel = livraison ? `Livraison #${String(livraison.id)}${dossier ? ` - ${String(getDossierLabel(dossier))}` : ""}` : item.livraison_id ? `Livraison #${String(item.livraison_id)}` : "-";
                     const dossierLabel = dossier ? String(getDossierLabel(dossier)) : item.dossier_id ? `Dossier #${String(item.dossier_id)}` : "-";
-                    return <tr key={String(item.id)}><td style={tdStyle}>{String(item.id)}</td><td style={tdStyle}>{livraisonLabel}</td><td style={tdStyle}>{dossierLabel}</td><td style={tdStyle}>{typeof item.date_sortie === "string" ? item.date_sortie : "-"}</td><td style={tdStyle}>{typeof item.company_context === "string" ? getCompanyLabel(item.company_context as AccountRequestCompany) : "-"}</td><td style={tdStyle}>{chauffeur ? String(getChauffeurLabel(chauffeur)) : item.chauffeur_id ? String(item.chauffeur_id) : "-"}</td><td style={tdStyle}>{vehicule ? String(getVehiculeLabel(vehicule)) : item.vehicule_id ? String(item.vehicule_id) : "-"}</td><td style={tdStyle}>{remorque ? String(getRemorqueLabel(remorque)) : item.remorque_id ? String(item.remorque_id) : "-"}</td><td style={tdStyle}>{item.km_total != null ? String(item.km_total) : "-"}</td><td style={tdStyle}>{typeof item.temps_total === "string" ? item.temps_total : "-"}</td><td style={tdStyle}>{typeof item.temps_non_payable === "string" ? item.temps_non_payable : item.unpaid_break_minutes != null ? `${String(item.unpaid_break_minutes)} min` : "-"}</td><td style={tdStyle}>{typeof item.temps_payable === "string" ? item.temps_payable : item.payable_minutes != null ? `${String(item.payable_minutes)} min` : "-"}</td><td style={tdStyle}><div className="actions-row">{livraison ? <Link href="/direction/livraisons" className="tagora-dark-outline-action">Acceder</Link> : null}<button onClick={() => handleEdit(item)} className="tagora-dark-outline-action">Appliquer les changements</button><button onClick={() => void handleDelete(Number(item.id))} className="tagora-dark-action">Supprimer</button></div></td></tr>;
+                    return <tr key={String(item.id)}><td style={tdStyle}>{String(item.id)}</td><td style={tdStyle}>{livraisonLabel}</td><td style={tdStyle}>{dossierLabel}</td><td style={tdStyle}>{typeof item.date_sortie === "string" ? item.date_sortie : "-"}</td><td style={tdStyle}>{typeof item.company_context === "string" ? getCompanyLabel(item.company_context as AccountRequestCompany) : "-"}</td><td style={tdStyle}>{chauffeur ? String(getChauffeurLabel(chauffeur)) : item.chauffeur_id ? String(item.chauffeur_id) : "-"}</td><td style={tdStyle}>{vehicule ? String(getVehiculeLabel(vehicule)) : item.vehicule_id ? String(item.vehicule_id) : "-"}</td><td style={tdStyle}>{remorque ? String(getRemorqueLabel(remorque)) : item.remorque_id ? String(item.remorque_id) : "-"}</td><td style={tdStyle}>{item.km_total != null ? String(item.km_total) : "-"}</td><td style={tdStyle}>{typeof item.temps_total === "string" ? item.temps_total : "-"}</td><td style={tdStyle}>{typeof item.temps_non_payable === "string" ? item.temps_non_payable : item.unpaid_break_minutes != null ? `${String(item.unpaid_break_minutes)} min` : "-"}</td><td style={tdStyle}>{typeof item.temps_payable === "string" ? item.temps_payable : item.payable_minutes != null ? `${String(item.payable_minutes)} min` : "-"}</td><td style={tdStyle}>{item.refacturer_a_titan === true ? "Oui" : "Non"}</td><td style={tdStyle}><div className="actions-row">{livraison ? <Link href="/direction/livraisons" className="tagora-dark-outline-action">Acceder</Link> : null}<button onClick={() => handleEdit(item)} className="tagora-dark-outline-action">Appliquer les changements</button><button onClick={() => void handleDelete(Number(item.id))} className="tagora-dark-action">Supprimer</button></div></td></tr>;
                   })}
                 </tbody>
               </table>

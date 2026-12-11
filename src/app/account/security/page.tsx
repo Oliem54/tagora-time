@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
 import SectionCard from "@/app/components/ui/SectionCard";
 import AppCard from "@/app/components/ui/AppCard";
@@ -32,6 +35,8 @@ export default function AccountSecurityPage() {
   >([]);
   const [listError, setListError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error" | null>(null);
 
@@ -82,7 +87,7 @@ export default function AccountSecurityPage() {
     await refreshCookieFromSession();
   }
 
-  async function handleUnenroll(factorId: string, factorType: string) {
+  async function handleUnenroll(factorId: string, factorType: string, confirmed = false) {
     const hasVerifiedTotp = factors.some(
       (f) => f.factor_type === "totp" && f.status === "verified"
     );
@@ -96,7 +101,13 @@ export default function AccountSecurityPage() {
       factorType === "phone"
         ? "Retirer le facteur texto ? L’application Authenticator reste le second facteur."
         : "Désactiver ce facteur de vérification pour ce compte ?";
-    if (!window.confirm(confirmText)) {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: confirmText,
+        detail: confirmText,
+        confirmLabel: "Confirmer",
+        run: () => handleUnenroll(factorId, factorType, true),
+      });
       return;
     }
     setBusyId(factorId);
@@ -140,6 +151,21 @@ export default function AccountSecurityPage() {
   return (
     <main className="tagora-app-shell">
       <div className="tagora-app-content ui-stack-lg">
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <AuthenticatedPageHeader
           title="Sécurité du compte"
           subtitle="Vérification en deux étapes (texto ou Authenticator)."

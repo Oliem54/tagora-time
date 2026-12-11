@@ -27,6 +27,7 @@ export type EmployeeSalesBookObjectiveRow = {
   achieved_sales_count: number;
   status: string;
   company_context: string | null;
+  created_by_name: string | null;
   created_at: string;
   updated_at: string;
   entries_count: number;
@@ -225,6 +226,10 @@ export async function loadEmployeeSalesBookObjectives(
       achieved_sales_count: Math.trunc(asNumber(row.achieved_sales_count) ?? 0),
       status: String(row.status ?? "draft"),
       company_context: typeof row.company_context === "string" ? row.company_context : null,
+      created_by_name:
+        typeof row.created_by_name === "string" && row.created_by_name.trim()
+          ? row.created_by_name.trim()
+          : null,
       created_at: String(row.created_at ?? ""),
       updated_at: String(row.updated_at ?? ""),
       ...stats,

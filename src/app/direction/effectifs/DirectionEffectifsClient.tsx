@@ -18,6 +18,9 @@ import {
   UserCheck,
 } from "lucide-react";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
 import AppCard from "@/app/components/ui/AppCard";
@@ -381,6 +384,8 @@ export default function DirectionEffectifsClient({
   const [editDraft, setEditDraft] = useState<NewWindowForm | null>(null);
   const [saving, setSaving] = useState(false);
   const [calExSaving, setCalExSaving] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [calExForm, setCalExForm] = useState(() => ({
     date: todayIsoLocal(),
     title: "",
@@ -1137,9 +1142,17 @@ export default function DirectionEffectifsClient({
     }
   }
 
-  async function handleDeleteWindow(id: string) {
+  async function handleDeleteWindow(id: string, confirmed = false) {
     if (!payload?.meta.canEditCoverageWindows || readOnly) return;
-    if (!window.confirm("Supprimer cette plage horaire ?")) return;
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Supprimer cette plage horaire ?",
+        detail: "Supprimer cette plage horaire ?",
+        confirmLabel: "Supprimer",
+        run: () => handleDeleteWindow(id, true),
+      });
+      return;
+    }
     setSaving(true);
     setMessage("");
     try {
@@ -1211,9 +1224,17 @@ export default function DirectionEffectifsClient({
     }
   }
 
-  async function handleDeleteCalendarException(id: string) {
+  async function handleDeleteCalendarException(id: string, confirmed = false) {
     if (!payload?.meta.canEditCoverageWindows || readOnly) return;
-    if (!window.confirm("Supprimer cette entrée du calendrier prévu ?")) return;
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Supprimer cette entrée du calendrier prévu ?",
+        detail: "Supprimer cette entrée du calendrier prévu ?",
+        confirmLabel: "Supprimer",
+        run: () => handleDeleteCalendarException(id, true),
+      });
+      return;
+    }
     setCalExSaving(true);
     setMessage("");
     setMessageType(null);
@@ -1613,6 +1634,21 @@ export default function DirectionEffectifsClient({
         className="tagora-app-content ui-stack-lg mx-auto w-full max-w-[1500px] px-4 pb-12 pt-2 sm:px-6"
         style={{ minHeight: "100%" }}
       >
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <AuthenticatedPageHeader
           title="Effectifs et couverture"
           subtitle=""

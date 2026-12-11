@@ -14,6 +14,9 @@ import {
   Truck,
   Waypoints,
 } from "lucide-react";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import HororaAppShell from "@/app/components/horora/HororaAppShell";
 import EmployeDashboardWelcome from "@/app/components/horora/EmployeDashboardWelcome";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
@@ -122,6 +125,8 @@ export default function EmployeDashboardPage() {
 
   const [dossiers, setDossiers] = useState<DossierCard[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
     const loadData = async () => {
@@ -190,10 +195,16 @@ export default function EmployeDashboardPage() {
     router.push(loginPath);
   };
 
-  const handleDelete = async (id: number) => {
-    const confirmation = window.confirm("Supprimer ce dossier ?");
-
-    if (!confirmation) return;
+  const handleDelete = async (id: number, confirmed = false) => {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Supprimer ce dossier ?",
+        detail: "Supprimer ce dossier ?",
+        confirmLabel: "Supprimer",
+        run: () => handleDelete(id, true),
+      });
+      return;
+    }
 
     const response = await fetch(
       `/api/employe/dossiers/${id}`,
@@ -244,6 +255,21 @@ export default function EmployeDashboardPage() {
       }
     >
       <div className="ui-stack-lg tagora-dashboard-page tagora-dashboard-page--employe">
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <section className="horora-today-hero">
           <p className="horora-today-kicker">Aujourd&apos;hui</p>
           <h2>Votre quart</h2>

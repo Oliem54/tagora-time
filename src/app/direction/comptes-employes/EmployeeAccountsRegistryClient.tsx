@@ -18,6 +18,9 @@ import {
   Users,
 } from "lucide-react";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import UserIdentityBadge from "@/app/components/ui/UserIdentityBadge";
 import {
@@ -543,6 +546,8 @@ export default function EmployeeAccountsRegistryClient() {
   const [messageType, setMessageType] = useState<"success" | "error" | null>(null);
   const [diagnosticEntryKey, setDiagnosticEntryKey] = useState<string | null>(null);
   const [dissociatingKey, setDissociatingKey] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -671,20 +676,21 @@ export default function EmployeeAccountsRegistryClient() {
   }, []);
 
   const handleDissociatePortal = useCallback(
-    async (entry: EmployeeAccountsRegistryEntry) => {
+    async (entry: EmployeeAccountsRegistryEntry, confirmed = false) => {
       if (!accessToken || !canDissociatePortalEntry(entry)) {
         return;
       }
 
       const employeeLabel = entry.displayName.trim() || "Employé";
       const emailLabel = entry.email?.trim() || "courriel non disponible";
-      const confirmed = window.confirm(
-        `Dissocier le portail pour ${employeeLabel} (${emailLabel}) ?\n\n` +
-          "Le lien entre la fiche employé et le compte portail sera retiré. " +
-          "Le compte utilisateur Auth ne sera pas supprimé. La fiche employé sera conservée."
-      );
-
       if (!confirmed) {
+        setPendingConfirm({
+          title: `Dissocier le portail pour ${employeeLabel} (${emailLabel}) ?`,
+          detail:
+            "Le lien entre la fiche employé et le compte portail sera retiré. Le compte utilisateur Auth ne sera pas supprimé. La fiche employé sera conservée.",
+          confirmLabel: "Confirmer",
+          run: () => handleDissociatePortal(entry, true),
+        });
         return;
       }
 
@@ -762,6 +768,21 @@ export default function EmployeeAccountsRegistryClient() {
   return (
     <main className="tagora-app-shell account-requests-page employee-accounts-registry-page">
       <div className="tagora-app-content account-requests-premium-layout account-requests-premium-layout--2027">
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <section className="account-requests-premium-hero employee-accounts-registry-hero accounts-premium-hero--lite">
           <div className="account-requests-premium-logo-card employee-accounts-registry-logo-card">
             <Image

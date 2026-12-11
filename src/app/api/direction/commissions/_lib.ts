@@ -249,6 +249,7 @@ export type DirectionObjectiveOperationalRow = {
   entries_count: number;
   entries_pending_validation: number;
   entries_paid: number;
+  created_by_name: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -277,6 +278,10 @@ export function mapDirectionObjectiveOperationalRow(
     entries_count: Math.trunc(parseNumeric(row.entries_count)),
     entries_pending_validation: Math.trunc(parseNumeric(row.entries_pending_validation)),
     entries_paid: Math.trunc(parseNumeric(row.entries_paid)),
+    created_by_name:
+      typeof row.created_by_name === "string" && row.created_by_name.trim()
+        ? row.created_by_name.trim()
+        : null,
     created_at: String(row.created_at ?? ""),
     updated_at: String(row.updated_at ?? ""),
   };

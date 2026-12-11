@@ -5,6 +5,9 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import HeaderTagora from "@/app/components/HeaderTagora";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import AppCard from "@/app/components/ui/AppCard";
 import SectionCard from "@/app/components/ui/SectionCard";
 import StatusBadge from "@/app/components/ui/StatusBadge";
@@ -634,6 +637,8 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
   );
   const isMobileFieldViewport = useMobileViewport();
   const [rows, setRows] = useState<Row[]>([]);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [chauffeurs, setChauffeurs] = useState<Row[]>([]);
   const chauffeursLivreurs = useMemo(
     () =>
@@ -2067,14 +2072,19 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
     }
   }
 
-  async function runQuickStopAction(action: "annuler" | "supprimer" | "completer") {
-    const clickEvent =
-      action === "annuler"
-        ? "ACTION_ANNULER_CLICK"
-        : action === "supprimer"
-          ? "ACTION_SUPPRIMER_CLICK"
-          : "ACTION_MARQUER_LIVRE_CLICK";
-    logDayOpsAction(clickEvent, { stopId: selected?.id ?? null, action });
+  async function runQuickStopAction(
+    action: "annuler" | "supprimer" | "completer",
+    confirmed = false
+  ) {
+    if (!confirmed) {
+      const clickEvent =
+        action === "annuler"
+          ? "ACTION_ANNULER_CLICK"
+          : action === "supprimer"
+            ? "ACTION_SUPPRIMER_CLICK"
+            : "ACTION_MARQUER_LIVRE_CLICK";
+      logDayOpsAction(clickEvent, { stopId: selected?.id ?? null, action });
+    }
 
     if (!selected || !canEditStopDetails) {
       console.warn("[runQuickStopAction] bloque", {
@@ -2091,34 +2101,38 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
       );
       return;
     }
-    if (action === "supprimer") {
-      const confirmed = window.confirm("Confirmer la suppression de cet arret ?");
-      if (!confirmed) return;
-    }
-    if (action === "annuler") {
-      if (!window.confirm("Annuler cette operation ? Le statut passera a annulee.")) {
-        return;
+    if (!confirmed) {
+      if (action === "completer") {
+        if (!receptionProofAssessment.isComplete) {
+          setStopFormMessage(
+            getReceptionProofMissingSummary(receptionProofAssessment) ?? receptionProofBlockMessage
+          );
+          return;
+        }
+        const pv = parsePaymentFromRow(selected.row as Record<string, unknown>);
+        if (requiresPaymentFinalizeGate(pv)) {
+          setFinalizePaymentOpen(true);
+          setFinalizeMethod("");
+          setFinalizeAck(false);
+          return;
+        }
       }
-    }
-    if (action === "completer") {
-      if (!receptionProofAssessment.isComplete) {
-        setStopFormMessage(
-          getReceptionProofMissingSummary(receptionProofAssessment) ?? receptionProofBlockMessage
-        );
-        return;
-      }
-      const pv = parsePaymentFromRow(selected.row as Record<string, unknown>);
-      if (requiresPaymentFinalizeGate(pv)) {
-        setFinalizePaymentOpen(true);
-        setFinalizeMethod("");
-        setFinalizeAck(false);
-        return;
-      }
-      const msg =
-        selected.type === "ramassage"
-          ? "Marquer ce ramassage comme ramassé ?"
-          : "Marquer cette livraison comme livrée ?";
-      if (!window.confirm(msg)) return;
+      const title =
+        action === "supprimer"
+          ? "Confirmer la suppression de cet arret ?"
+          : action === "annuler"
+            ? "Annuler cette operation ?"
+            : selected.type === "ramassage"
+              ? "Marquer ce ramassage comme ramassé ?"
+              : "Marquer cette livraison comme livrée ?";
+      setPendingConfirm({
+        title,
+        detail: action === "annuler" ? "Le statut passera a annulee." : title,
+        confirmLabel:
+          action === "supprimer" ? "Supprimer" : action === "annuler" ? "Annuler" : "Confirmer",
+        run: () => runQuickStopAction(action, true),
+      });
+      return;
     }
     const actionKey = `${action}:${selected.id}`;
     const deletedId = selected.id;
@@ -2214,7 +2228,8 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
   }
 
   async function markSelectedAsProblem(
-    description?: string
+    description?: string,
+    confirmed = false
   ): Promise<{ ok: boolean; message?: string }> {
     if (!selected || !canEditStopDetails) {
       const msg = "Selectionnez une operation pour signaler un probleme.";
@@ -2222,7 +2237,15 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
       return { ok: false, message: msg };
     }
     const operationLabel = selected.type === "ramassage" ? "ce ramassage" : "cette livraison";
-    if (!description && !window.confirm(`Signaler un probleme sur ${operationLabel} ?`)) {
+    if (!description && !confirmed) {
+      setPendingConfirm({
+        title: `Signaler un probleme sur ${operationLabel} ?`,
+        detail: `Signaler un probleme sur ${operationLabel} ?`,
+        confirmLabel: "Confirmer",
+        run: async () => {
+          await markSelectedAsProblem(description, true);
+        },
+      });
       return { ok: false };
     }
     const actionKey = `probleme:${selected.id}`;
@@ -2524,6 +2547,21 @@ export default function DayOperationsView({ area, operationMode = "livraison" }:
     <main
       className={`page-container day-ops-page${isLivraisonMobileMode ? " day-ops-page--mobile-livraison" : ""}${isRamassageMobileMode ? " day-ops-page--mobile-ramassage" : ""}${isRamassageMobileMode && !ramassageSelectedStop ? " day-ops-page--ramassage-awaiting-select" : ""}`}
     >
+      <HororaActionConfirm
+        request={pendingConfirm}
+        busy={confirmBusy}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const request = pendingConfirm;
+          const run = request?.run;
+          if (!run || confirmBusy) return;
+          setConfirmBusy(true);
+          void run().finally(() => {
+            setConfirmBusy(false);
+            setPendingConfirm((current) => (current === request ? null : current));
+          });
+        }}
+      />
       <HeaderTagora
         title={modeCopy.pageTitle}
         subtitle={dateIso ? formatDateLabel(dateIso) : "Date manquante"}

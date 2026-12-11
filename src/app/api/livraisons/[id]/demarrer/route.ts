@@ -12,6 +12,7 @@ import {
 } from "@/app/lib/delivery-tracking";
 import { sendDeliveryTrackingSms } from "@/app/lib/notifications";
 import { localE2eRefuseExternalWrite } from "@/app/lib/auth/local-e2e-respond.server";
+import { assertCanTriggerEnRoute } from "@/app/lib/livraisons/livraison-access.server";
 
 type LivraisonRow = {
   id: number;
@@ -21,6 +22,7 @@ type LivraisonRow = {
   tracking_token: string | null;
   tracking_enabled: boolean | null;
   company_context: string | null;
+  chauffeur_id: number | string | null;
 };
 
 export async function POST(
@@ -40,13 +42,6 @@ export async function POST(
       return NextResponse.json({ error: "Acces refuse." }, { status: 403 });
     }
 
-    if (role === "employe") {
-      return NextResponse.json(
-        { error: "Action de gestion reservee a la direction/admin." },
-        { status: 403 }
-      );
-    }
-
     const { id } = await params;
     const body = (await req.json()) as { kmDepart?: unknown };
     const kmDepart = Number(body.kmDepart);
@@ -62,7 +57,7 @@ export async function POST(
     const { data: livraison, error: livraisonError } = await supabase
       .from("livraisons_planifiees")
       .select(
-        "id, client, client_phone, statut, tracking_token, tracking_enabled, company_context"
+        "id, client, client_phone, statut, tracking_token, tracking_enabled, company_context, chauffeur_id"
       )
       .eq("id", Number(id))
       .maybeSingle<LivraisonRow>();
@@ -73,6 +68,15 @@ export async function POST(
 
     if (!livraison || deliveryCompanyDenied(livraison.company_context, recordedCompaniesForUser(user))) {
       return NextResponse.json({ error: "Livraison introuvable." }, { status: 404 });
+    }
+    const access = await assertCanTriggerEnRoute({
+      supabase,
+      authUserId: user.id,
+      role,
+      livraison,
+    });
+    if (!access.allowed) {
+      return NextResponse.json({ error: access.message }, { status: access.status });
     }
 
     if (livraison.statut === "livree") {

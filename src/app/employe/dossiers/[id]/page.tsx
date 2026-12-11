@@ -5,6 +5,9 @@ import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 import { useCurrentAccess } from "../../../hooks/useCurrentAccess";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
 import SectionCard from "@/app/components/ui/SectionCard";
 import StatCard from "@/app/components/ui/StatCard";
@@ -151,6 +154,8 @@ export default function DossierPage() {
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState("");
   const [documentsNotice, setDocumentsNotice] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const canUseDocuments = hasPermission("documents");
   const canUseDossiers = hasPermission("dossiers");
@@ -271,9 +276,16 @@ export default function DossierPage() {
     await fetchDossierBundle();
   };
 
-  const handleDeletePhoto = async (photoId: number, imageUrl: string) => {
-    const confirmation = window.confirm("Supprimer ce fichier ?");
-    if (!confirmation) return;
+  const handleDeletePhoto = async (photoId: number, imageUrl: string, confirmed = false) => {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Supprimer ce fichier ?",
+        detail: "Supprimer ce fichier ?",
+        confirmLabel: "Supprimer",
+        run: () => handleDeletePhoto(photoId, imageUrl, true),
+      });
+      return;
+    }
 
     const response = await fetch(
       `/api/employe/dossiers/${dossierId}/photos/${photoId}`,
@@ -312,6 +324,21 @@ export default function DossierPage() {
   return (
     <main className="tagora-app-shell">
       <div className="tagora-app-content ui-stack-lg">
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <AuthenticatedPageHeader
           title={dossierTitle}
           subtitle="Preuves et notes."

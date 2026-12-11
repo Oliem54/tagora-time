@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
-import { supabase } from "@/app/lib/supabase/client";
+import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 import HororaAppShell from "@/app/components/horora/HororaAppShell";
 import SectionCard from "@/app/components/ui/SectionCard";
 import AppCard from "@/app/components/ui/AppCard";
@@ -28,17 +28,16 @@ export default function DirectionSavPage() {
 
   const loadCases = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("service_cases")
-      .select("id, livraison_id, incident_id, status, summary, created_at")
-      .order("created_at", { ascending: false })
-      .limit(80);
-
-    if (error) {
+    const response = await fetch("/api/direction/sav", hororaNexusSessionRequestInit());
+    const payload = (await response.json().catch(() => ({}))) as {
+      tickets?: ServiceCaseRow[];
+      error?: string;
+    };
+    if (!response.ok) {
       setCases([]);
-      setFeedback("Impossible de charger les tickets SAV.");
+      setFeedback(payload.error ?? "Impossible de charger les tickets SAV.");
     } else {
-      const rows = (data ?? []) as ServiceCaseRow[];
+      const rows = payload.tickets ?? [];
       setCases(rows);
       setFeedback("");
       if (!selectedCaseId && rows.length > 0) {
@@ -73,6 +72,25 @@ export default function DirectionSavPage() {
   }
 
   const selectedCase = cases.find((item) => item.id === selectedCaseId) ?? null;
+
+  async function saveStatus(status: string) {
+    if (!selectedCase) return;
+    const response = await fetch(
+      `/api/direction/sav/${selectedCase.id}`,
+      hororaNexusSessionRequestInit({
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      })
+    );
+    const payload = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) {
+      setFeedback(payload.error ?? "Statut non enregistré.");
+      return;
+    }
+    setFeedback("");
+    await loadCases();
+  }
 
   return (
     <HororaAppShell workspace="direction" active="sav" title="SAV" subtitle="Un ticket, ses preuves, puis le retour à la liste.">
@@ -127,6 +145,22 @@ export default function DirectionSavPage() {
                   <InfoRow label="Livraison" value={String(selectedCase.livraison_id ?? "-")} compact />
                   <InfoRow label="Incident" value={selectedCase.incident_id || "-"} compact />
                 </div>
+                <label className="ui-stack-xs">
+                  <span className="ui-eyebrow">Statut</span>
+                  <select
+                    className="tagora-input"
+                    value={selectedCase.status ?? "draft"}
+                    onChange={(event) => void saveStatus(event.target.value)}
+                  >
+                    {selectedCase.status === "sent_to_odoo" ? (
+                      <option value="sent_to_odoo">Déjà transmis</option>
+                    ) : null}
+                    <option value="draft">Brouillon</option>
+                    <option value="queued">En file</option>
+                    <option value="failed">Échec</option>
+                    <option value="closed">Fermé</option>
+                  </select>
+                </label>
                 <OperationProofsPanel
                   moduleSource="service_case"
                   sourceId={selectedCase.id}

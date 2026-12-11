@@ -62,6 +62,14 @@ type PreviewState = {
   datesAdjustedFromCycle: boolean;
 };
 
+function recordedBreakMinutes(totals: {
+  paidBreakMinutes: number;
+  unpaidBreakMinutes: number;
+  unpaidLunchMinutes: number;
+}) {
+  return totals.paidBreakMinutes + totals.unpaidBreakMinutes + totals.unpaidLunchMinutes;
+}
+
 function completenessTone(
   status: PayrollAccountantSnapshotPayload["completenessStatus"]
 ): "success" | "warning" | "danger" {
@@ -585,6 +593,13 @@ export default function DirectionPayrollAccountantReportClient() {
                 </p>
               </article>
               <article className="horora-payroll-kpi">
+                <p className="horora-payroll-kpi-label">Pauses</p>
+                <p className="horora-payroll-kpi-value">
+                  {recordedBreakMinutes(preview.totals)}
+                  <span> min</span>
+                </p>
+              </article>
+              <article className="horora-payroll-kpi">
                 <p className="horora-payroll-kpi-label">Employés</p>
                 <p className="horora-payroll-kpi-value">{preview.totals.employeeCount}</p>
               </article>
@@ -613,6 +628,7 @@ export default function DirectionPayrollAccountantReportClient() {
                       <span>
                         Payable {formatPayrollHours(employee.totals.payableMinutes)} h
                       </span>
+                      <span>Pauses {employee.totals.breakMinutes} min</span>
                     </p>
                   </header>
                   {employee.weeks.map((week) => (
@@ -625,7 +641,8 @@ export default function DirectionPayrollAccountantReportClient() {
                         {formatPayrollDateFrCa(week.weekEnd)}
                         <span>
                           R {formatPayrollHours(week.regularMinutes)} h · S{" "}
-                          {formatPayrollHours(week.overtimeMinutes)} h
+                          {formatPayrollHours(week.overtimeMinutes)} h · Pauses{" "}
+                          {recordedBreakMinutes(week)} min
                         </span>
                       </h5>
                       <div className="horora-payroll-table-wrap">
@@ -655,10 +672,7 @@ export default function DirectionPayrollAccountantReportClient() {
                                   ...day.corrections.map((item) => item.notes ?? "Correction"),
                                   ...day.notes,
                                 ]).join(" · ") || "—";
-                              const breakMinutes =
-                                day.paidBreakMinutes +
-                                day.unpaidBreakMinutes +
-                                day.unpaidLunchMinutes;
+                              const breakMinutes = recordedBreakMinutes(day);
                               return (
                                 <tr
                                   key={day.workDate}

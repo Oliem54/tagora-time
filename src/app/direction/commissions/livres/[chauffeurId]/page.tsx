@@ -33,6 +33,7 @@ type DirectionSalesBookObjective = {
   entries_count: number;
   entries_pending_validation: number;
   entries_paid: number;
+  created_by_name?: string | null;
 };
 
 export default function DirectionSalesBookDetailPage({
@@ -234,6 +235,7 @@ export default function DirectionSalesBookDetailPage({
                 <th>Type</th>
                 <th>Cible (non monetaire)</th>
                 <th>Réalisé</th>
+                <th>Créé par</th>
                 <th>Statut</th>
               </tr>
             </thead>
@@ -268,6 +270,7 @@ export default function DirectionSalesBookDetailPage({
                         ? `${row.achieved_sales_count} ${ACHIEVED_UNITS_LABEL}`
                         : "Suivi operationnel"}
                     </td>
+                    <td>{row.created_by_name?.trim() || "—"}</td>
                     <td>
                       <StatusBadge
                         label={OBJECTIVE_STATUS_LABELS[status] ?? row.status}
@@ -279,7 +282,7 @@ export default function DirectionSalesBookDetailPage({
               })}
               {objectives.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="direction-sales-book-empty">
+                  <td colSpan={7} className="direction-sales-book-empty">
                     Aucun objectif visible pour ce livre autorisé.
                   </td>
                 </tr>

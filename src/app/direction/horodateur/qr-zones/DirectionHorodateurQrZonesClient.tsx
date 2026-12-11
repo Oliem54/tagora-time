@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
 import PrimaryButton from "@/app/components/ui/PrimaryButton";
 import SecondaryButton from "@/app/components/ui/SecondaryButton";
@@ -33,6 +36,8 @@ export default function DirectionHorodateurQrZonesClient() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const [zoneKey, setZoneKey] = useState("");
   const [label, setLabel] = useState("");
@@ -150,8 +155,14 @@ export default function DirectionHorodateurQrZonesClient() {
     await load();
   }
 
-  async function regenerateToken(z: ZoneRow) {
-    if (!window.confirm("Régénérer le jeton ? Les anciens QR codes cesseront de fonctionner.")) {
+  async function regenerateToken(z: ZoneRow, confirmed = false) {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Régénérer le jeton ?",
+        detail: "Les anciens QR codes cesseront de fonctionner.",
+        confirmLabel: "Régénérer",
+        run: () => regenerateToken(z, true),
+      });
       return;
     }
     setError("");
@@ -189,6 +200,21 @@ export default function DirectionHorodateurQrZonesClient() {
   return (
     <main className="tagora-app-shell">
       <div className="tagora-app-content ui-stack-lg">
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <AuthenticatedPageHeader
           title="Zones de punch QR"
           subtitle="Générez des codes pour pointer depuis un téléphone."

@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
+import { assertEmployeAssignedToLivraison } from "@/app/lib/livraisons/livraison-access.server";
+import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
+import { deliveryCompanyDenied } from "@/app/lib/livraisons/session-company-scope.shared";
 import {
   dualWriteDossierIntervention,
   getChauffeurCompanyKey,
@@ -48,6 +51,7 @@ export async function POST(req: NextRequest) {
       nom?: unknown;
       client?: unknown;
       description?: unknown;
+      livraison_id?: unknown;
     };
 
     const nom = typeof body.nom === "string" ? body.nom.trim() : "";
@@ -59,6 +63,33 @@ export async function POST(req: NextRequest) {
     }
 
     const admin = createAdminSupabaseClient();
+    const livraisonId = Number(body.livraison_id);
+    const linkLivraison = Number.isInteger(livraisonId) && livraisonId > 0;
+    if (linkLivraison) {
+      const livraison = await admin
+        .from("livraisons_planifiees")
+        .select("id, chauffeur_id, company_context")
+        .eq("id", livraisonId)
+        .maybeSingle();
+      if (livraison.error || !livraison.data) {
+        return NextResponse.json({ error: "Livraison introuvable pour le lien." }, { status: 404 });
+      }
+      if (
+        deliveryCompanyDenied(
+          (livraison.data as { company_context?: string | null }).company_context,
+          recordedCompaniesForUser(user)
+        )
+      ) {
+        return NextResponse.json({ error: "Livraison hors entreprise." }, { status: 403 });
+      }
+      if (role === "employe") {
+        const assigned = await assertEmployeAssignedToLivraison(admin, user.id, livraison.data);
+        if (!assigned.ok) {
+          return NextResponse.json({ error: assigned.message }, { status: 403 });
+        }
+      }
+    }
+
     const { data: inserted, error: insertError } = await admin
       .from("dossiers")
       .insert({
@@ -93,6 +124,16 @@ export async function POST(req: NextRequest) {
       });
     } catch (e) {
       console.warn("[app_alerts] dossiers dual-write", e);
+    }
+
+    if (linkLivraison) {
+      const linked = await admin
+        .from("livraisons_planifiees")
+        .update({ dossier_id: inserted.id })
+        .eq("id", livraisonId);
+      if (linked.error) {
+        return NextResponse.json({ error: linked.error.message }, { status: 400 });
+      }
     }
 
     return NextResponse.json({ success: true, id: inserted.id });

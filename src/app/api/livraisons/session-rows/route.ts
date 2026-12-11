@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedRequestUser } from "@/app/lib/account-requests.server";
+import { getChauffeurIdForAuthUser } from "@/app/lib/app-alerts-dual-write.server";
 import { hasUserPermission } from "@/app/lib/auth/permissions";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
 import { recordedCompaniesForUser } from "@/app/lib/livraisons/session-company-scope.server";
@@ -69,6 +70,7 @@ export async function GET(req: NextRequest) {
   }
 
   const supabase = createAdminSupabaseClient();
+  const callerChauffeurId = await getChauffeurIdForAuthUser(supabase, user.id);
   const date = req.nextUrl.searchParams.get("date")?.trim() ?? "";
   const mode = req.nextUrl.searchParams.get("mode")?.trim() ?? "";
   const operation = req.nextUrl.searchParams.get("operation")?.trim() ?? "";
@@ -86,7 +88,7 @@ export async function GET(req: NextRequest) {
       .order("heure_prevue", { ascending: true })
       .order("id", { ascending: true });
     if (result.error) return NextResponse.json({ error: result.error.message }, { status: 400 });
-    return NextResponse.json({ rows: result.data ?? [] });
+    return NextResponse.json({ rows: result.data ?? [], callerChauffeurId });
   }
 
   if (view === "upcoming") {
@@ -101,7 +103,7 @@ export async function GET(req: NextRequest) {
       .order("date_livraison", { ascending: true })
       .order("id", { ascending: true });
     if (result.error) return NextResponse.json({ error: result.error.message }, { status: 400 });
-    return NextResponse.json({ rows: result.data ?? [] });
+    return NextResponse.json({ rows: result.data ?? [], callerChauffeurId });
   }
 
   if (view === "pickups") {
@@ -112,7 +114,7 @@ export async function GET(req: NextRequest) {
       .order("date_livraison", { ascending: true })
       .order("heure_prevue", { ascending: true });
     if (result.error) return NextResponse.json({ error: result.error.message }, { status: 400 });
-    return NextResponse.json({ rows: result.data ?? [] });
+    return NextResponse.json({ rows: result.data ?? [], callerChauffeurId });
   }
 
   if (view === "terrain") {
@@ -123,7 +125,7 @@ export async function GET(req: NextRequest) {
       .order("date_livraison", { ascending: false })
       .limit(400);
     if (result.error) return NextResponse.json({ error: result.error.message }, { status: 400 });
-    return NextResponse.json({ rows: result.data ?? [] });
+    return NextResponse.json({ rows: result.data ?? [], callerChauffeurId });
   }
 
   if (view === "open") {
@@ -141,7 +143,7 @@ export async function GET(req: NextRequest) {
       .order("date_livraison", { ascending: false })
       .order("heure_prevue", { ascending: false });
     if (result.error) return NextResponse.json({ error: result.error.message }, { status: 400 });
-    return NextResponse.json({ rows: result.data ?? [] });
+    return NextResponse.json({ rows: result.data ?? [], callerChauffeurId });
   }
 
   const result = await applyCompanyScope(

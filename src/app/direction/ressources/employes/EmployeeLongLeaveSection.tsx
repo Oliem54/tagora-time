@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import TagoraCollapsibleSection from "@/app/components/TagoraCollapsibleSection";
 import {
   hororaNexusSessionRequestInit,
@@ -39,6 +42,8 @@ export default function EmployeeLongLeaveSection({ employeeId }: { employeeId: n
   const [reasonPublic, setReasonPublic] = useState("");
   const [privateNote, setPrivateNote] = useState("");
   const [saving, setSaving] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [sectionOpen, setSectionOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -110,12 +115,20 @@ export default function EmployeeLongLeaveSection({ employeeId }: { employeeId: n
     }
   }
 
-  async function patchPeriod(periodId: string, action: "end" | "cancel") {
-    const ok =
-      action === "end"
-        ? window.confirm("Marquer le retour au travail pour cette période ?")
-        : window.confirm("Annuler cette période de congé ?");
-    if (!ok) return;
+  async function patchPeriod(periodId: string, action: "end" | "cancel", confirmed = false) {
+    if (!confirmed) {
+      const title =
+        action === "end"
+          ? "Marquer le retour au travail pour cette période ?"
+          : "Annuler cette période de congé ?";
+      setPendingConfirm({
+        title,
+        detail: title,
+        confirmLabel: action === "end" ? "Confirmer" : "Annuler",
+        run: () => patchPeriod(periodId, action, true),
+      });
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch(
@@ -148,6 +161,21 @@ export default function EmployeeLongLeaveSection({ employeeId }: { employeeId: n
       open={sectionOpen}
       onOpenChange={setSectionOpen}
     >
+      <HororaActionConfirm
+        request={pendingConfirm}
+        busy={confirmBusy}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const request = pendingConfirm;
+          const run = request?.run;
+          if (!run || confirmBusy) return;
+          setConfirmBusy(true);
+          void run().finally(() => {
+            setConfirmBusy(false);
+            setPendingConfirm((current) => (current === request ? null : current));
+          });
+        }}
+      />
       {message ? (
         <FeedbackMessage
           message={message}

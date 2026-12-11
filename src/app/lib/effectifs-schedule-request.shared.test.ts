@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildApprovedOverrideMap,
+  issuedPayrollBlocksScheduleCancellation,
   overrideFromApprovedRequest,
   type EffectifsScheduleRequest,
   type EffectifsScheduleRequestType,
@@ -100,5 +101,30 @@ describe("overrideFromApprovedRequest partial absence", () => {
     );
     expect(map.get("2026-12-11")?.get(1)).toEqual({ kind: "slice", start: "13:00", end: "17:00" });
     expect(map.get("2026-12-11")?.get(2)).toEqual({ kind: "slice", start: "08:00", end: "12:00" });
+  });
+
+  it("refuses cancellation inside an issued payroll period and keeps a cancelled request off the schedule", () => {
+    expect(
+      issuedPayrollBlocksScheduleCancellation(
+        ["2026-12-11"],
+        [{ start: "2026-12-01", end: "2026-12-15" }]
+      )
+    ).toBe(true);
+    expect(
+      issuedPayrollBlocksScheduleCancellation(
+        ["2026-12-20"],
+        [{ start: "2026-12-01", end: "2026-12-15" }]
+      )
+    ).toBe(false);
+    const cancelled = approvedRequest("partial_absence", "08:00", "10:00", {
+      status: "cancelled",
+      requestedDate: "2026-12-11",
+    });
+    const map = buildApprovedOverrideMap(
+      [cancelled],
+      () => ({ active: true, start: "08:00", end: "16:00" }),
+      () => 4
+    );
+    expect(map.get("2026-12-11")).toBeUndefined();
   });
 });

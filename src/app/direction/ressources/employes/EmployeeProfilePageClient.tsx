@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import HeaderTagora from "@/app/components/HeaderTagora";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import {
@@ -25,6 +28,7 @@ import {
 } from "@/app/lib/employee-role-audit-commit.shared";
 import AdminImprovementNotificationsAccountSection from "./AdminImprovementNotificationsAccountSection";
 import EmployeeLongLeaveSection from "./EmployeeLongLeaveSection";
+import { permisPhotoPathFromReference } from "@/app/lib/documents/permis-photo-path.shared";
 import { locationLabelFromKey } from "@/app/lib/effectifs-departments.shared";
 import {
   computeWeeklyPlannedHours,
@@ -157,6 +161,7 @@ export default function EmployeeProfilePageClient({
   const [loading, setLoading] = useState(!isCreating);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
   const [uploadingRecto, setUploadingRecto] = useState(false);
   const [uploadingVerso, setUploadingVerso] = useState(false);
   const [message, setMessage] = useState("");
@@ -488,6 +493,41 @@ export default function EmployeeProfilePageClient({
     }
   }
 
+  async function removePermisPhoto(side: "recto" | "verso") {
+    if (!employeeId || !Number.isFinite(employeeId)) return;
+    const url = side === "recto" ? form.photo_permis_recto_url : form.photo_permis_verso_url;
+    const path = permisPhotoPathFromReference(employeeId, url);
+    const field = side === "recto" ? "photo_permis_recto_url" : "photo_permis_verso_url";
+    if (path) {
+      const response = await fetch(
+        `/api/direction/ressources/employes/${employeeId}/permis-photo`,
+        hororaNexusSessionRequestInit({
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path }),
+        })
+      );
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Échec de la suppression de la photo.");
+      }
+    }
+    setForm((current) => ({ ...current, [field]: "" }));
+    setMessage("Photo retirée. Enregistrez la fiche pour conserver ce retrait.");
+    setMessageType("success");
+  }
+
+  function requestPermisPhotoRemoval(side: "recto" | "verso") {
+    setPendingConfirm({
+      title: side === "recto" ? "Retirer la photo recto ?" : "Retirer la photo verso ?",
+      detail: "Seule cette photo de permis est supprimée du stockage. Les autres documents restent en place.",
+      confirmLabel: "Retirer",
+      run: async () => {
+        await removePermisPhoto(side);
+      },
+    });
+  }
+
   async function handleVersoUpload(file: File | null) {
     if (!file) return;
 
@@ -719,11 +759,14 @@ export default function EmployeeProfilePageClient({
 
   function handleDeactivateProfile() {
     if (isCreating || !employeeId) return;
-    const ok = window.confirm(
-      "Désactiver cet employé ? Il ne pourra plus utiliser le portail, mais son historique sera conservé."
-    );
-    if (!ok) return;
-    void callActivationApi("deactivate");
+    setPendingConfirm({
+      title: "Désactiver cet employé ?",
+      detail: "Il ne pourra plus utiliser le portail, mais son historique sera conservé.",
+      confirmLabel: "Désactiver",
+      run: async () => {
+        await callActivationApi("deactivate");
+      },
+    });
   }
 
   function handleReactivateProfile() {
@@ -733,10 +776,18 @@ export default function EmployeeProfilePageClient({
 
   async function handleDeleteOrArchive() {
     if (isCreating || !employeeId) return;
-    const ok = window.confirm(
-      "Supprimer définitivement cet employé ? S'il existe des données liées, le compte sera uniquement désactivé."
-    );
-    if (!ok) return;
+    setPendingConfirm({
+      title: "Supprimer définitivement cet employé ?",
+      detail: "S'il existe des données liées, le compte sera uniquement désactivé.",
+      confirmLabel: "Supprimer",
+      run: async () => {
+        await deleteOrArchiveEmployee();
+      },
+    });
+  }
+
+  async function deleteOrArchiveEmployee() {
+    if (isCreating || !employeeId) return;
 
     setDeleting(true);
     setMessage("");
@@ -829,6 +880,16 @@ export default function EmployeeProfilePageClient({
   return (
     <main className="tagora-app-shell">
       <div className="tagora-app-content ui-stack-lg" style={{ maxWidth: 1320 }}>
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={deleting || uploadingRecto || uploadingVerso}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const current = pendingConfirm;
+            setPendingConfirm(null);
+            if (current) void current.run();
+          }}
+        />
         <HeaderTagora
           title={isCreating ? "Nouvel employe" : "Profil employe"}
           subtitle=""
@@ -1272,6 +1333,15 @@ export default function EmployeeProfilePageClient({
                           >
                             Ouvrir le recto
                           </a>
+                          {isEditing ? (
+                            <button
+                              type="button"
+                              className="tagora-dark-outline-action"
+                              onClick={() => requestPermisPhotoRemoval("recto")}
+                            >
+                              Retirer le recto
+                            </button>
+                          ) : null}
                         </>
                       ) : (
                         <span className="tagora-note">Aucun fichier.</span>
@@ -1308,6 +1378,15 @@ export default function EmployeeProfilePageClient({
                           >
                             Ouvrir le verso
                           </a>
+                          {isEditing ? (
+                            <button
+                              type="button"
+                              className="tagora-dark-outline-action"
+                              onClick={() => requestPermisPhotoRemoval("verso")}
+                            >
+                              Retirer le verso
+                            </button>
+                          ) : null}
                         </>
                       ) : (
                         <span className="tagora-note">Aucun fichier.</span>

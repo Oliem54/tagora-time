@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import HeaderTagora from "@/app/components/HeaderTagora";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
 import AccessNotice from "@/app/components/AccessNotice";
 import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
@@ -141,6 +144,8 @@ export default function Page() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error" | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -667,8 +672,16 @@ export default function Page() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function handleDelete(id: number) {
-    if (!window.confirm("Supprimer cette livraison ?")) return;
+  async function handleDelete(id: number, confirmed = false) {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Supprimer cette livraison ?",
+        detail: "Supprimer cette livraison ?",
+        confirmLabel: "Supprimer",
+        run: () => handleDelete(id, true),
+      });
+      return;
+    }
 
     clearMessage();
     const response = await fetch(`/api/livraisons/${id}`, {
@@ -810,6 +823,21 @@ export default function Page() {
 
   return (
     <main className="page-container livraison-page">
+      <HororaActionConfirm
+        request={pendingConfirm}
+        busy={confirmBusy}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const request = pendingConfirm;
+          const run = request?.run;
+          if (!run || confirmBusy) return;
+          setConfirmBusy(true);
+          void run().finally(() => {
+            setConfirmBusy(false);
+            setPendingConfirm((current) => (current === request ? null : current));
+          });
+        }}
+      />
       <HeaderTagora
         title="Livraison & ramassage"
         subtitle=""

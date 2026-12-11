@@ -37,6 +37,7 @@ type Livraison = {
   date_livraison: string | null;
   heure_prevue: string | null;
   chauffeur: string | null;
+  chauffeur_id: number | null;
   vehicule: string | null;
   ordre_arret: number | null;
   statut: string | null;
@@ -149,7 +150,7 @@ export default function EmployeLivraisonsPage() {
 
   const dateDuJour = getTodayLocalDate();
   const canUseLivraisons = hasPermission("livraisons");
-  const canManagePlanning = false;
+  const [callerChauffeurId, setCallerChauffeurId] = useState<number | null>(null);
 
   useEffect(() => {
     setOperationView(employeeOperationViewFromParam(viewParam));
@@ -165,13 +166,20 @@ export default function EmployeLivraisonsPage() {
       `/api/livraisons/session-rows?view=upcoming&date=${encodeURIComponent(dateDuJour)}`,
       { cache: "no-store", credentials: "same-origin" }
     );
-    const body = (await response.json().catch(() => ({}))) as { rows?: Livraison[]; error?: string };
+    const body = (await response.json().catch(() => ({}))) as {
+      rows?: Livraison[];
+      error?: string;
+      callerChauffeurId?: number | null;
+    };
     if (!response.ok) {
       setFeedback("Erreur chargement livraisons : " + (body.error ?? "refus"));
       return;
     }
 
     setLivraisons(body.rows ?? []);
+    setCallerChauffeurId(
+      typeof body.callerChauffeurId === "number" ? body.callerChauffeurId : null
+    );
   }, [dateDuJour]);
 
   useEffect(() => {
@@ -711,7 +719,9 @@ export default function EmployeLivraisonsPage() {
                       </div>
                     </AppCard>
 
-                    {canManagePlanning && livraison.statut === "planifiee" ? (
+                    {callerChauffeurId != null &&
+                    livraison.chauffeur_id === callerChauffeurId &&
+                    livraison.statut === "planifiee" ? (
                       <form
                         onSubmit={(event) => handleDemarrerSubmit(event, livraison)}
                         style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "end" }}
@@ -741,7 +751,9 @@ export default function EmployeLivraisonsPage() {
                       </form>
                     ) : null}
 
-                    {canManagePlanning && livraison.statut === "en_cours" ? (
+                    {callerChauffeurId != null &&
+                    livraison.chauffeur_id === callerChauffeurId &&
+                    livraison.statut === "en_cours" ? (
                       <div className="ui-stack-sm">
                         <form
                           className="ui-stack-sm"

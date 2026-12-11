@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import HeaderTagora from "@/app/components/HeaderTagora";
 import { DataTable, DataTableCell, DataTableRow } from "@/app/components/ui/DataTable";
 import StatusBadge from "@/app/components/ui/StatusBadge";
@@ -35,6 +38,8 @@ export default function Page() {
   const [employes, setEmployes] = useState<EmployeListRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<number | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error" | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -141,26 +146,36 @@ export default function Page() {
   }
 
   function handleDeactivate(id: number) {
-    const ok = window.confirm(
-      "Désactiver cet employé ? Il ne pourra plus utiliser le portail, mais son historique sera conservé."
-    );
-    if (!ok) return;
-    void callActivation(id, "deactivate");
+    setPendingConfirm({
+      title: "Désactiver cet employé ?",
+      detail:
+        "Il ne pourra plus utiliser le portail, mais son historique sera conservé.",
+      confirmLabel: "Confirmer",
+      run: () => callActivation(id, "deactivate"),
+    });
   }
 
   function handleReactivate(id: number) {
-    const ok = window.confirm(
-      "Réactiver cette fiche ? L'accès au portail redevient possible seulement si le compte lié est déjà autorisé."
-    );
-    if (!ok) return;
-    void callActivation(id, "activate");
+    setPendingConfirm({
+      title: "Réactiver cette fiche ?",
+      detail:
+        "L'accès au portail redevient possible seulement si le compte lié est déjà autorisé.",
+      confirmLabel: "Confirmer",
+      run: () => callActivation(id, "activate"),
+    });
   }
 
-  async function handleArchiveDelete(id: number) {
-    const ok = window.confirm(
-      "Supprimer cette fiche employé ?\n\n• Si des données sont liées (horodateur, livraisons, etc.), la fiche sera désactivée et l'historique conservé.\n• Sinon, la fiche sera supprimée définitivement.\n\nCette action ne supprime pas le compte portail Auth associé."
-    );
-    if (!ok) return;
+  async function handleArchiveDelete(id: number, confirmed = false) {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Supprimer cette fiche employé ?",
+        detail:
+          "• Si des données sont liées (horodateur, livraisons, etc.), la fiche sera désactivée et l'historique conservé.\n• Sinon, la fiche sera supprimée définitivement.\n\nCette action ne supprime pas le compte portail Auth associé.",
+        confirmLabel: "Supprimer",
+        run: () => handleArchiveDelete(id, true),
+      });
+      return;
+    }
 
     setActionId(id);
     setMessage("");
@@ -225,6 +240,21 @@ export default function Page() {
   return (
     <main className="tagora-app-shell employes-ressources-page">
       <div className="tagora-app-content ui-stack-lg" style={{ maxWidth: 1280 }}>
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <HeaderTagora
           title="Employés"
           subtitle="La fiche, l'entreprise, l'état d'accès et la prochaine action. L'identité de connexion reste dans Nexus."

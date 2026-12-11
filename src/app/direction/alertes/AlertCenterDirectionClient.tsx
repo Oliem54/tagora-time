@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
 import SectionCard from "@/app/components/ui/SectionCard";
 import AppCard from "@/app/components/ui/AppCard";
@@ -638,6 +641,8 @@ export default function AlertCenterDirectionClient() {
   const [journalItems, setJournalItems] = useState<JournalItem[]>([]);
   const [journalLoading, setJournalLoading] = useState(false);
   const [journalMutatingId, setJournalMutatingId] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [bulkBusy, setBulkBusy] = useState<string | null>(null);
   const [expandedTechnicalId, setExpandedTechnicalId] = useState<string | null>(null);
   const [technicalIndicatorDetailId, setTechnicalIndicatorDetailId] = useState<string | null>(null);
@@ -737,8 +742,18 @@ export default function AlertCenterDirectionClient() {
     }
   }, [journalQueryString]);
 
-  async function approveHorodateurException(alertId: string, exceptionId: string) {
-    if (!window.confirm("Approuver cette exception horodateur ?")) {
+  async function approveHorodateurException(
+    alertId: string,
+    exceptionId: string,
+    confirmed = false
+  ) {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Approuver cette exception horodateur ?",
+        detail: "Approuver cette exception horodateur ?",
+        confirmLabel: "Approuver",
+        run: () => approveHorodateurException(alertId, exceptionId, true),
+      });
       return;
     }
 
@@ -820,15 +835,19 @@ export default function AlertCenterDirectionClient() {
     }
   }
 
-  async function deleteJournalRow(alertId: string) {
+  async function deleteJournalRow(alertId: string, confirmed = false) {
     const isDerived = alertId.startsWith("derived-");
-    if (
-      !window.confirm(
-        isDerived
+    if (!confirmed) {
+      setPendingConfirm({
+        title: isDerived
           ? "Supprimer définitivement cette entrée de la file technique ?"
-          : "Supprimer définitivement cette alerte ? Les alertes critiques ne peuvent pas être supprimées."
-      )
-    ) {
+          : "Supprimer définitivement cette alerte ?",
+        detail: isDerived
+          ? "Supprimer définitivement cette entrée de la file technique ?"
+          : "Les alertes critiques ne peuvent pas être supprimées.",
+        confirmLabel: "Supprimer",
+        run: () => deleteJournalRow(alertId, true),
+      });
       return;
     }
     try {
@@ -1007,6 +1026,21 @@ export default function AlertCenterDirectionClient() {
     <main className="tagora-app-shell">
       <style dangerouslySetInnerHTML={{ __html: acScopedCss }} />
       <div className="tagora-app-content ui-stack-lg" style={{ maxWidth: 1120, margin: "0 auto" }}>
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <AuthenticatedPageHeader
           title="Centre d'alertes"
           subtitle="Surveillance des alertes système, horodateur, notifications et sécurité."

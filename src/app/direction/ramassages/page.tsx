@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import HeaderTagora from "@/app/components/HeaderTagora";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
 import AccessNotice from "@/app/components/AccessNotice";
 import SectionCard from "@/app/components/ui/SectionCard";
@@ -299,6 +302,8 @@ export default function DirectionRamassagesPage() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [savingId, setSavingId] = useState<number | null>(null);
   const [message, setMessage] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [messageType, setMessageType] = useState<"success" | "error" | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [dossiersById, setDossiersById] = useState<Map<number, Row>>(new Map());
@@ -731,13 +736,18 @@ export default function DirectionRamassagesPage() {
       setFinalizeRamassageOpen(true);
       return;
     }
-    if (!window.confirm("Marquer ce ramassage comme ramassé ?")) return;
-    void patchRamassageQuick(
-      id,
-      { statut: "ramassee" },
-      "Ramassage marqué ramassé.",
-      `ramasse:${id}`
-    );
+    setPendingConfirm({
+      title: "Marquer ce ramassage comme ramassé ?",
+      detail: "Marquer ce ramassage comme ramassé ?",
+      confirmLabel: "Confirmer",
+      run: () =>
+        patchRamassageQuick(
+          id,
+          { statut: "ramassee" },
+          "Ramassage marqué ramassé.",
+          `ramasse:${id}`
+        ),
+    });
   }
 
   async function submitFinalizeRamassageFromModal() {
@@ -931,12 +941,21 @@ export default function DirectionRamassagesPage() {
   }
 
   async function markSelectedPickupProblem(
-    description?: string
+    description?: string,
+    confirmed = false
   ): Promise<{ ok: boolean; message?: string }> {
     if (!selected || !canEditRamassageDetails) {
       return { ok: false, message: "Action non autorisee." };
     }
-    if (!description && !window.confirm("Signaler un probleme sur ce ramassage ?")) {
+    if (!description && !confirmed) {
+      setPendingConfirm({
+        title: "Signaler un probleme sur ce ramassage ?",
+        detail: "Signaler un probleme sur ce ramassage ?",
+        confirmLabel: "Confirmer",
+        run: async () => {
+          await markSelectedPickupProblem(description, true);
+        },
+      });
       return { ok: false };
     }
     setQuickActionLoading(`probleme:${selected.id}`);
@@ -1159,6 +1178,21 @@ export default function DirectionRamassagesPage() {
     <main
       className={`page-container livraison-page livraison-page--ramassage-hub${isMobileFieldViewport ? " livraison-page--ramassage-field-mobile" : ""}`}
     >
+      <HororaActionConfirm
+        request={pendingConfirm}
+        busy={confirmBusy}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const request = pendingConfirm;
+          const run = request?.run;
+          if (!run || confirmBusy) return;
+          setConfirmBusy(true);
+          void run().finally(() => {
+            setConfirmBusy(false);
+            setPendingConfirm((current) => (current === request ? null : current));
+          });
+        }}
+      />
       <HeaderTagora
         title="Livraison & ramassage"
         subtitle=""
@@ -1993,13 +2027,19 @@ export default function DirectionRamassagesPage() {
                   className="tagora-dark-outline-action day-ops-compact-btn"
                   disabled={quickActionLoading === `annuler:${selected.id}` || savingId === selected.id}
                   onClick={() => {
-                    if (!window.confirm("Annuler cette opération ? Le statut passera à annulée.")) return;
-                    void patchRamassageQuick(
-                      selected.id,
-                      { statut: "annulee" },
-                      "Ramassage annulé.",
-                      `annuler:${selected.id}`
-                    );
+                    const id = selected.id;
+                    setPendingConfirm({
+                      title: "Annuler cette opération ?",
+                      detail: "Le statut passera à annulée.",
+                      confirmLabel: "Annuler",
+                      run: () =>
+                        patchRamassageQuick(
+                          id,
+                          { statut: "annulee" },
+                          "Ramassage annulé.",
+                          `annuler:${id}`
+                        ),
+                    });
                   }}
                 >
                   Annuler
@@ -2017,8 +2057,13 @@ export default function DirectionRamassagesPage() {
                   className="tagora-dark-outline-action day-ops-compact-btn"
                   disabled={quickActionLoading === `del:${selected.id}` || savingId === selected.id}
                   onClick={() => {
-                    if (!window.confirm("Confirmer la suppression de ce ramassage ?")) return;
-                    void deleteRamassageApi(selected.id);
+                    const id = selected.id;
+                    setPendingConfirm({
+                      title: "Confirmer la suppression de ce ramassage ?",
+                      detail: "Confirmer la suppression de ce ramassage ?",
+                      confirmLabel: "Supprimer",
+                      run: () => deleteRamassageApi(id),
+                    });
                   }}
                 >
                   Supprimer

@@ -10,6 +10,9 @@ import {
   UserPlus,
 } from "lucide-react";
 import FeedbackMessage from "@/app/components/FeedbackMessage";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import UserIdentityBadge from "@/app/components/ui/UserIdentityBadge";
 import {
   HORORA_ACCESSIBLE_PRODUCT_NAME,
@@ -183,6 +186,8 @@ export default function DirectionEmployeeAccountsClient() {
   const canEditRequestDetails = role === "direction" || role === "admin";
   const viewerRoleLabel = getViewerRoleLabel(role);
   const [requests, setRequests] = useState<AccountAccessRequestRecord[]>([]);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [managingRequestId, setManagingRequestId] = useState<string | null>(null);
@@ -554,15 +559,23 @@ export default function DirectionEmployeeAccountsClient() {
     }
   }
 
-  async function reconcileExistingAccount(request: AccountAccessRequestRecord) {
+  async function reconcileExistingAccount(
+    request: AccountAccessRequestRecord,
+    confirmed = false
+  ) {
     if (!canManageRoles) {
       setMessage("Action réservée aux administrateurs.");
       setMessageType("error");
       return;
     }
 
-    const confirmed = window.confirm(RECONCILE_EXISTING_ACCOUNT_CONFIRM_MESSAGE);
     if (!confirmed) {
+      setPendingConfirm({
+        title: "Réconcilier avec le compte existant ?",
+        detail: RECONCILE_EXISTING_ACCOUNT_CONFIRM_MESSAGE,
+        confirmLabel: "Confirmer",
+        run: () => reconcileExistingAccount(request, true),
+      });
       return;
     }
 
@@ -606,17 +619,26 @@ export default function DirectionEmployeeAccountsClient() {
     }
   }
 
-  async function disableRequestAccess(request: AccountAccessRequestRecord) {
+  async function disableRequestAccess(
+    request: AccountAccessRequestRecord,
+    confirmed = false
+  ) {
     if (!canManageRoles) {
       setMessage("Action réservée aux administrateurs.");
       setMessageType("error");
       return;
     }
 
-    const ok = window.confirm(
-      "Désactiver l'accès portail pour cette demande ? L'utilisateur ne pourra plus se connecter, mais la fiche employé et l'historique seront conservés."
-    );
-    if (!ok) return;
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Désactiver l'accès portail pour cette demande ?",
+        detail:
+          "L'utilisateur ne pourra plus se connecter, mais la fiche employé et l'historique seront conservés.",
+        confirmLabel: "Confirmer",
+        run: () => disableRequestAccess(request, true),
+      });
+      return;
+    }
 
     setDisablingRequestId(request.id);
     setMessage("");
@@ -706,12 +728,15 @@ export default function DirectionEmployeeAccountsClient() {
     }
   }
 
-  async function deleteRequest(request: AccountAccessRequestRecord) {
-    if (
-      !window.confirm(
-        "Supprimer définitivement cette demande de compte ? Cette action est irréversible et ne désactive pas l'accès portail existant."
-      )
-    ) {
+  async function deleteRequest(request: AccountAccessRequestRecord, confirmed = false) {
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Supprimer définitivement cette demande de compte ?",
+        detail:
+          "Cette action est irréversible et ne désactive pas l'accès portail existant.",
+        confirmLabel: "Supprimer",
+        run: () => deleteRequest(request, true),
+      });
       return;
     }
 
@@ -760,6 +785,21 @@ export default function DirectionEmployeeAccountsClient() {
   return (
     <main className="tagora-app-shell account-requests-page account-requests-page--2027">
       <div className="tagora-app-content account-requests-premium-layout account-requests-premium-layout--2027">
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <section className="account-requests-premium-hero accounts-premium-hero--lite">
           <div className="account-requests-premium-logo-card accounts-premium-logo-card--lite">
             <Image

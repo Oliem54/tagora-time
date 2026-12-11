@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import HororaAppShell from "@/app/components/horora/HororaAppShell";
 import AccessNotice from "@/app/components/AccessNotice";
 import PrimaryButton from "@/app/components/ui/PrimaryButton";
@@ -97,6 +100,8 @@ export default function EmployeHorodateurQrClient() {
   const [ctx, setCtx] = useState<ContextOk | ContextErr | null>(null);
   const [ctxLoading, setCtxLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [gpsLat, setGpsLat] = useState<number | null>(null);
   const [gpsLng, setGpsLng] = useState<number | null>(null);
@@ -221,9 +226,12 @@ export default function EmployeHorodateurQrClient() {
           typeof payload.error === "string"
             ? payload.error
             : "Vous êtes en congé prolongé. Voulez-vous quand même pointer ?";
-        if (window.confirm(msg)) {
-          await postPunch(eventType, { acknowledgeLongLeave: true });
-        }
+        setPendingConfirm({
+          title: msg,
+          detail: msg,
+          confirmLabel: "Confirmer",
+          run: () => postPunch(eventType, { acknowledgeLongLeave: true }),
+        });
         return;
       }
 
@@ -321,6 +329,21 @@ export default function EmployeHorodateurQrClient() {
 
   return (
     <HorodateurEmployeChrome>
+      <HororaActionConfirm
+        request={pendingConfirm}
+        busy={confirmBusy}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const request = pendingConfirm;
+          const run = request?.run;
+          if (!run || confirmBusy) return;
+          setConfirmBusy(true);
+          void run().finally(() => {
+            setConfirmBusy(false);
+            setPendingConfirm((current) => (current === request ? null : current));
+          });
+        }}
+      />
 
       <section className="tagora-panel" style={{ marginTop: 20 }}>
         <h1 style={{ fontSize: "1.35rem", margin: "0 0 12px" }}>

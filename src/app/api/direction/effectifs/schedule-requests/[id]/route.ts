@@ -6,8 +6,10 @@ import {
   type EmployeeNotifyChannelStatus,
 } from "@/app/lib/employee-schedule-notify.server";
 import { createAdminSupabaseClient } from "@/app/lib/supabase/admin";
+import { scheduleCancellationPayrollRefusal } from "@/app/lib/effectifs-schedule-cancellation.server";
 import {
   appendScheduleRequestHistory,
+  listRequestDates,
   mapScheduleRequestRow,
 } from "@/app/lib/effectifs-schedule-request.shared";
 
@@ -18,7 +20,7 @@ export async function PATCH(
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { user, role, sessionSource } = await getAuthenticatedRequestUser(req);
+    const { user, role, sessionSource, organizationId } = await getAuthenticatedRequestUser(req);
     if (!user || (role !== "direction" && role !== "admin")) {
       return NextResponse.json({ error: "Accès refusé." }, { status: 403 });
     }
@@ -39,7 +41,7 @@ export async function PATCH(
     const supabase = createAdminSupabaseClient();
     const current = await supabase
       .from("effectifs_employee_schedule_requests")
-      .select("status, review_note")
+      .select("*")
       .eq("id", id)
       .maybeSingle();
     if (current.error) {
@@ -58,6 +60,31 @@ export async function PATCH(
         { error: "Seule une demande en attente ou approuvée peut être annulée." },
         { status: 409 }
       );
+    }
+    if (status === "cancelled") {
+      const employeeIdRaw = (current.data as { employee_id?: unknown }).employee_id;
+      const employeeId =
+        typeof employeeIdRaw === "number" ? employeeIdRaw : Number(employeeIdRaw);
+      const mappedCurrent = mapScheduleRequestRow(current.data as Record<string, unknown>, null);
+      const fiche = await supabase
+        .from("chauffeurs")
+        .select("organization_id")
+        .eq("id", employeeId)
+        .maybeSingle();
+      const ficheOrganization =
+        typeof (fiche.data as { organization_id?: unknown } | null)?.organization_id === "string"
+          ? (fiche.data as { organization_id: string }).organization_id
+          : null;
+      if (!ficheOrganization || !organizationId || ficheOrganization !== organizationId) {
+        return NextResponse.json({ error: "Accès refusé pour cette organisation." }, { status: 403 });
+      }
+      const payrollRefusal = await scheduleCancellationPayrollRefusal(
+        employeeId,
+        mappedCurrent ? listRequestDates(mappedCurrent) : []
+      );
+      if (payrollRefusal) {
+        return NextResponse.json({ error: payrollRefusal }, { status: 409 });
+      }
     }
 
     const patch: Record<string, unknown> = {

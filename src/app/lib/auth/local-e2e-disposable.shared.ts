@@ -555,6 +555,7 @@ export function localE2eOperationalObjective(objective: LocalE2eObjective) {
     entries_count: objective.entries_count,
     entries_pending_validation: objective.entries_pending_validation,
     entries_paid: objective.entries_paid,
+    created_by_name: objective.created_by_name,
     created_at: objective.created_at,
     updated_at: objective.updated_at,
   };

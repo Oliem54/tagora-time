@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import HeaderTagora from "@/app/components/HeaderTagora";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import {
   hororaNexusSessionRequestInit,
   redirectToNexusLoginIfUnauthenticated,
@@ -118,6 +121,8 @@ export default function Page() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [editing, setEditing] = useState<{ kind: ResourceKind; id: number } | null>(null);
 
   const fetchFleet = useCallback(async () => {
@@ -249,10 +254,17 @@ export default function Page() {
     }
   }
 
-  async function handleDelete(kind: ResourceKind, id: number) {
+  async function handleDelete(kind: ResourceKind, id: number, confirmed = false) {
     const label = kind === "remorque" ? "cette remorque" : "ce véhicule";
-    const ok = window.confirm(`Supprimer ${label} ?`);
-    if (!ok) return;
+    if (!confirmed) {
+      setPendingConfirm({
+        title: `Supprimer ${label} ?`,
+        detail: `Supprimer ${label} ?`,
+        confirmLabel: "Supprimer",
+        run: () => handleDelete(kind, id, true),
+      });
+      return;
+    }
 
     setMessage("");
     const res = await fetch(
@@ -291,6 +303,21 @@ export default function Page() {
       <HeaderTagora />
 
       <div className="veh-shell-inner">
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => setPendingConfirm(null)}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
         <header
           style={{
             background: "#ffffff",

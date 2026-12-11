@@ -1,9 +1,14 @@
 "use client";
 
-import { ChangeEvent, useMemo, useState } from "react";
+import { type FormEvent, ChangeEvent, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import HeaderTagora from "@/app/components/HeaderTagora";
+import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 
 export default function NewDirectionTerrainFolderPage() {
+  const router = useRouter();
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [audioFile, setAudioFile] = useState<File | null>(null);
 
@@ -32,11 +37,46 @@ export default function NewDirectionTerrainFolderPage() {
         />
 
         <div className="rounded-2xl border border-gray-200 bg-white shadow-sm p-6 md:p-8">
-          <form className="space-y-6">
+          <form
+            className="space-y-6"
+            onSubmit={(event: FormEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              const client = String(data.get("client") ?? "").trim();
+              const dateSortie = String(data.get("date_sortie") ?? "").trim();
+              const notes = String(data.get("notes") ?? "").trim();
+              const livraisonId = Number(data.get("livraison_id"));
+              setSaving(true);
+              setFeedback("");
+              void fetch(
+                "/api/direction/sorties-terrain",
+                hororaNexusSessionRequestInit({
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    client,
+                    date_sortie: dateSortie,
+                    notes,
+                    livraison_id: Number.isInteger(livraisonId) && livraisonId > 0 ? livraisonId : null,
+                  }),
+                })
+              ).then(async (response) => {
+                const payload = (await response.json().catch(() => ({}))) as { error?: string };
+                if (!response.ok) {
+                  setFeedback(payload.error ?? "Création impossible.");
+                  setSaving(false);
+                  return;
+                }
+                router.push("/direction/sorties-terrain");
+              });
+            }}
+          >
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <div>
                 <label className="block text-sm font-medium mb-2">Client</label>
                 <input
+                  name="client"
+                  required
                   type="text"
                   placeholder="Nom du client"
                   className="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-black"
@@ -73,7 +113,20 @@ export default function NewDirectionTerrainFolderPage() {
 
             <div>
               <label className="block text-sm font-medium mb-2">Commentaire</label>
-              <textarea
+                <input
+                  name="date_sortie"
+                  required
+                  type="date"
+                  className="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-black"
+                />
+                <input
+                  name="livraison_id"
+                  inputMode="numeric"
+                  placeholder="Numéro de livraison, si la sortie y est liée"
+                  className="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-black"
+                />
+                <textarea
+                name="notes"
                 rows={5}
                 placeholder="Ajoutez un commentaire ou une note importante"
                 className="w-full rounded-xl border border-gray-300 px-4 py-3 outline-none focus:border-black"
@@ -208,12 +261,14 @@ export default function NewDirectionTerrainFolderPage() {
               </div>
             </div>
 
+            {feedback ? <p className="text-sm text-slate-700">{feedback}</p> : null}
             <div className="flex flex-col gap-4 sm:flex-row">
               <button
                 type="submit"
+                disabled={saving}
                 className="tagora-dark-action rounded-xl px-6 py-4 text-lg font-semibold transition"
               >
-                Creer
+                {saving ? "Création..." : "Creer"}
               </button>
 
               <button

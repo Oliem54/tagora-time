@@ -14,6 +14,7 @@ import {
 import { assertReceptionProofsForCompletion } from "@/app/lib/livraisons/reception-proofs.server";
 import { moduleSourceFromTypeOperation } from "@/app/lib/livraisons/reception-proofs.shared";
 import { localE2eRefuseExternalWrite } from "@/app/lib/auth/local-e2e-respond.server";
+import { assertCanTriggerEnRoute } from "@/app/lib/livraisons/livraison-access.server";
 
 type LivraisonRow = {
   id: number;
@@ -22,6 +23,7 @@ type LivraisonRow = {
   type_operation: string | null;
   payment_balance_due: number | string | null;
   company_context: string | null;
+  chauffeur_id: number | string | null;
 };
 
 type LivrerBody = {
@@ -82,13 +84,6 @@ export async function POST(
       return NextResponse.json({ error: "Acces refuse." }, { status: 403 });
     }
 
-    if (role === "employe") {
-      return NextResponse.json(
-        { error: "Action de gestion reservee a la direction/admin." },
-        { status: 403 }
-      );
-    }
-
     const { id } = await params;
     const livraisonId = Number(id);
 
@@ -128,7 +123,7 @@ export async function POST(
     const supabase = createAdminSupabaseClient();
     const { data: livraison, error: livraisonError } = await supabase
       .from("livraisons_planifiees")
-      .select("id, statut, heure_depart_reelle, type_operation, payment_balance_due, company_context")
+      .select("id, statut, heure_depart_reelle, type_operation, payment_balance_due, company_context, chauffeur_id")
       .eq("id", livraisonId)
       .maybeSingle<LivraisonRow>();
 
@@ -138,6 +133,15 @@ export async function POST(
 
     if (!livraison || deliveryCompanyDenied(livraison.company_context, recordedCompaniesForUser(user))) {
       return NextResponse.json({ error: "Livraison introuvable." }, { status: 404 });
+    }
+    const access = await assertCanTriggerEnRoute({
+      supabase,
+      authUserId: user.id,
+      role,
+      livraison,
+    });
+    if (!access.allowed) {
+      return NextResponse.json({ error: access.message }, { status: access.status });
     }
 
     if (livraison.statut !== "en_cours") {

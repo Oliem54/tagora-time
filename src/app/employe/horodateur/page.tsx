@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import HororaAppShell from "@/app/components/horora/HororaAppShell";
 import AccessNotice from "@/app/components/AccessNotice";
 import styles from "./horodateur-employe.module.css";
@@ -887,6 +890,9 @@ export default function EmployeHorodateurPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const pendingConfirmCancelRef = useRef<(() => void) | null>(null);
   const [correctionSubmitting, setCorrectionSubmitting] = useState(false);
   const correctionSubmitIdSeqRef = useRef(0);
   const activeCorrectionSubmitIdRef = useRef(0);
@@ -1430,15 +1436,21 @@ export default function EmployeHorodateurPage() {
             ? payload.error
             : "Vous êtes en congé prolongé. Voulez-vous quand même pointer ?";
         assertActiveCorrectionSubmit(correctionCtx, activeCorrectionSubmitIdRef.current);
-        const ok = window.confirm(msg);
-        if (ok) {
-          assertActiveCorrectionSubmit(correctionCtx, activeCorrectionSubmitIdRef.current);
-          await handlePunch(eventType, { ...options, acknowledgeLongLeave: true });
-          return;
-        }
-        const cancelMsg =
-          "Pointage annulé. Aucune demande n'a été envoyée à la direction.";
-        reportPunchFailure(cancelMsg, options);
+        pendingConfirmCancelRef.current = () => {
+          reportPunchFailure(
+            "Pointage annulé. Aucune demande n'a été envoyée à la direction.",
+            options
+          );
+        };
+        setPendingConfirm({
+          title: msg,
+          detail: msg,
+          confirmLabel: "Confirmer",
+          run: async () => {
+            assertActiveCorrectionSubmit(correctionCtx, activeCorrectionSubmitIdRef.current);
+            await handlePunch(eventType, { ...options, acknowledgeLongLeave: true });
+          },
+        });
         return;
       }
 
@@ -1762,6 +1774,29 @@ export default function EmployeHorodateurPage() {
 
   return (
     <HorodateurEmployeChrome workspace={personalWorkspace}>
+      <div style={{ position: "relative", zIndex: 80 }}>
+        <HororaActionConfirm
+          request={pendingConfirm}
+          busy={confirmBusy}
+          onCancel={() => {
+            const cancel = pendingConfirmCancelRef.current;
+            pendingConfirmCancelRef.current = null;
+            setPendingConfirm(null);
+            cancel?.();
+          }}
+          onConfirm={() => {
+            const request = pendingConfirm;
+            const run = request?.run;
+            if (!run || confirmBusy) return;
+            pendingConfirmCancelRef.current = null;
+            setConfirmBusy(true);
+            void run().finally(() => {
+              setConfirmBusy(false);
+              setPendingConfirm((current) => (current === request ? null : current));
+            });
+          }}
+        />
+      </div>
 
       {message ? <AccessNotice title="Information" description={message} /> : null}
 

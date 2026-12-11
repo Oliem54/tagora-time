@@ -46,6 +46,7 @@ type EmployeeSalesBookObjective = {
   achieved_sales_count: number;
   status: string;
   company_context: string | null;
+  created_by_name?: string | null;
   entries_count: number;
   entries_pending_validation: number;
   entries_paid: number;
@@ -407,6 +408,9 @@ export default function EmployeMonLivrePage() {
                       Période : {formatDateFr(objective.period_start)} →{" "}
                       {formatDateFr(objective.period_end)}
                     </span>
+                    {objective.created_by_name?.trim() ? (
+                      <span>Créé par {objective.created_by_name.trim()}</span>
+                    ) : null}
                     <span>
                       Cible : {formatTarget(objective)} ·{" "}
                       {objective.target_type === "amount"

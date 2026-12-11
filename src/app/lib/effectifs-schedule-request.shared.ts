@@ -64,6 +64,15 @@ export function swapCounterpartEmployeeId(req: EffectifsScheduleRequest): number
   return id;
 }
 
+export function issuedPayrollBlocksScheduleCancellation(
+  dates: readonly string[],
+  periods: readonly { start: string; end: string }[]
+): boolean {
+  return dates.some((date) =>
+    periods.some((period) => date >= period.start && date <= period.end)
+  );
+}
+
 export function appendScheduleRequestHistory(previousNote: string | null, line: string): string {
   const clean = line.trim();
   const prior = previousNote?.trim() ?? "";

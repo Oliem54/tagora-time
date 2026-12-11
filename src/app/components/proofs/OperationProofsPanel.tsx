@@ -13,6 +13,9 @@ import {
   elapsedSecondsSince,
   type VoiceCapturePhase,
 } from "@/app/lib/livraisons/voice-capture-status.shared";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import AppCard from "@/app/components/ui/AppCard";
 import PrimaryButton from "@/app/components/ui/PrimaryButton";
 import SecondaryButton from "@/app/components/ui/SecondaryButton";
@@ -195,6 +198,8 @@ export default function OperationProofsPanel({
   const [documentNote, setDocumentNote] = useState("");
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const documentFileInputRef = useRef<HTMLInputElement | null>(null);
   const quickUploadInputRef = useRef<HTMLInputElement | null>(null);
   const quickUploadCategoryRef = useRef<OperationDocumentCategory>("autre");
@@ -386,12 +391,17 @@ export default function OperationProofsPanel({
     });
   };
 
-  const handleDeleteDocument = async (doc: OperationProofRow) => {
+  const handleDeleteDocument = async (doc: OperationProofRow, confirmed = false) => {
     const label = getDocumentBadgeLabel(doc.categorie, moduleSource);
-    const confirmed = window.confirm(
-      `Supprimer ce document (${label}) : ${doc.nom || "sans nom"} ?\nCette action est définitive.`
-    );
-    if (!confirmed) return;
+    if (!confirmed) {
+      setPendingConfirm({
+        title: `Supprimer ce document (${label}) : ${doc.nom || "sans nom"} ?`,
+        detail: "Cette action est définitive.",
+        confirmLabel: "Supprimer",
+        run: () => handleDeleteDocument(doc, true),
+      });
+      return;
+    }
 
     setDeletingId(doc.id);
     setFeedback("");
@@ -669,6 +679,21 @@ export default function OperationProofsPanel({
 
   return (
     <div className={compact ? "ui-stack-sm" : "ui-stack-md"}>
+      <HororaActionConfirm
+        request={pendingConfirm}
+        busy={confirmBusy}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const request = pendingConfirm;
+          const run = request?.run;
+          if (!run || confirmBusy) return;
+          setConfirmBusy(true);
+          void run().finally(() => {
+            setConfirmBusy(false);
+            setPendingConfirm((current) => (current === request ? null : current));
+          });
+        }}
+      />
       {showOperationDocuments ? (
         <AppCard
           className={compact ? "ui-stack-xs" : "ui-stack-sm"}

@@ -8,6 +8,9 @@ import {
   redirectToNexusLoginIfUnauthenticated,
 } from "@/app/lib/auth/horora-nexus-session.client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
+import HororaActionConfirm, {
+  type HororaActionConfirmState,
+} from "@/app/components/horora/HororaActionConfirm";
 import AuthenticatedPageHeader from "@/app/components/ui/AuthenticatedPageHeader";
 import AppCard from "@/app/components/ui/AppCard";
 import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
@@ -220,6 +223,8 @@ export default function CommunicationsDirectionClient() {
   const [editActive, setEditActive] = useState(true);
   const [editImplStatus, setEditImplStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<HororaActionConfirmState | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [preview, setPreview] = useState<{ subject: string; textBody: string; htmlBody: string } | null>(
     null
@@ -415,9 +420,17 @@ export default function CommunicationsDirectionClient() {
     }
   }
 
-  async function runReset() {
+  async function runReset(confirmed = false) {
     if (!selectedTemplate || modalMode !== "edit") return;
-    if (!window.confirm("Réinitialiser ce modèle au texte par défaut enregistré ?")) return;
+    if (!confirmed) {
+      setPendingConfirm({
+        title: "Réinitialiser ce modèle au texte par défaut enregistré ?",
+        detail: "Réinitialiser ce modèle au texte par défaut enregistré ?",
+        confirmLabel: "Confirmer",
+        run: () => runReset(true),
+      });
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch(
@@ -805,6 +818,21 @@ export default function CommunicationsDirectionClient() {
               onClick={(e) => e.stopPropagation()}
               style={{ display: "flex", flexDirection: "column", gap: 0 }}
             >
+              <HororaActionConfirm
+                request={pendingConfirm}
+                busy={confirmBusy}
+                onCancel={() => setPendingConfirm(null)}
+                onConfirm={() => {
+                  const request = pendingConfirm;
+                  const run = request?.run;
+                  if (!run || confirmBusy) return;
+                  setConfirmBusy(true);
+                  void run().finally(() => {
+                    setConfirmBusy(false);
+                    setPendingConfirm((current) => (current === request ? null : current));
+                  });
+                }}
+              />
               <div
                 style={{
                   display: "flex",

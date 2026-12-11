@@ -55,6 +55,7 @@ describe("isolated disposable exercise", () => {
     expect(operational).not.toHaveProperty("target_amount");
     expect(operational).not.toHaveProperty("achieved_amount");
     expect(operational).not.toHaveProperty("total_calculated_amount");
+    expect(operational.created_by_name).toBe("Admin Fictif");
   });
 
   it("keeps the ungeocoded stop and drops the other company from the day", () => {
