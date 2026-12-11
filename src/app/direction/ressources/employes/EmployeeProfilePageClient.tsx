@@ -329,17 +329,10 @@ export default function EmployeeProfilePageClient({
         return;
       }
 
-      const token = accountAccessToken;
-      if (!token) {
-        if (!cancelled) {
-          setPortalAccount(null);
-        }
-        return;
-      }
-
-      const response = await fetch(`/api/admin/employes/${employeeId}/portal-account`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const response = await fetch(
+        `/api/admin/employes/${employeeId}/portal-account`,
+        hororaNexusSessionRequestInit()
+      );
 
       if (!response.ok) {
         if (!cancelled) {
@@ -369,27 +362,27 @@ export default function EmployeeProfilePageClient({
     return () => {
       cancelled = true;
     };
-  }, [viewerIsAppAdmin, isCreating, loading, employeeId, accountAccessToken]);
+  }, [viewerIsAppAdmin, isCreating, loading, employeeId]);
 
   async function handlePortalRoleSave() {
-    if (!viewerIsAppAdmin || !employeeId || !Number.isFinite(employeeId) || !accountAccessToken) {
+    if (!viewerIsAppAdmin || !employeeId || !Number.isFinite(employeeId)) {
       return;
     }
     setPortalRoleSaving(true);
     setMessage("");
     setMessageType(null);
     try {
-      const response = await fetch(`/api/admin/employes/${employeeId}/portal-account`, {
-        method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${accountAccessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          role: portalRoleValue,
-          reason: portalRoleReason.trim() || null,
-        }),
-      });
+      const response = await fetch(
+        `/api/admin/employes/${employeeId}/portal-account`,
+        hororaNexusSessionRequestInit({
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            role: portalRoleValue,
+            reason: portalRoleReason.trim() || null,
+          }),
+        })
+      );
       const payload = (await response.json().catch(() => ({}))) as {
         error?: string;
         code?: string;
@@ -965,7 +958,6 @@ export default function EmployeeProfilePageClient({
               {!isCreating && (viewerRole === "direction" || viewerRole === "admin") && employeeId ? (
                 <EmployeePortalAccessSection
                   employeeId={employeeId}
-                  accessToken={accountAccessToken}
                   viewerRole={viewerRole}
                   profile={originalProfile ?? undefined}
                   onRefresh={() => {

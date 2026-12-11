@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { hororaNexusSessionRequestInit } from "@/app/lib/auth/horora-nexus-session.client";
 import { accountRequestPermissionOptions } from "@/app/lib/account-request-options";
 import {
   APP_METADATA_ROLE_ANNOUNCEMENT_FAILED,
@@ -58,13 +59,11 @@ function parsePortalRoleChoice(value: unknown): PortalRoleChoice {
 
 export default function EmployeePortalAccessSection({
   employeeId,
-  accessToken,
   viewerRole,
   profile,
   onRefresh,
 }: {
   employeeId: number;
-  accessToken: string | null;
   viewerRole: string | null | undefined;
   profile: EmployeProfile | null | undefined;
   onRefresh: () => void | Promise<void>;
@@ -93,7 +92,7 @@ export default function EmployeePortalAccessSection({
   }, []);
 
   const loadSecurity = useCallback(async (options?: { keepMessage?: boolean }) => {
-    if (!accessToken || !canManage) {
+    if (!canManage) {
       setLoading(false);
       setSecurity(null);
       return;
@@ -104,9 +103,10 @@ export default function EmployeePortalAccessSection({
       setLocalMessage(null);
     }
     try {
-      const res = await fetch(`/api/employees/${employeeId}/account-security`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
+      const res = await fetch(
+        `/api/employees/${employeeId}/account-security`,
+        hororaNexusSessionRequestInit()
+      );
       const json = (await res.json().catch(() => ({}))) as {
         security?: AccountSecuritySnapshot;
         error?: string;
@@ -128,7 +128,7 @@ export default function EmployeePortalAccessSection({
     } finally {
       setLoading(false);
     }
-  }, [accessToken, applySecurityToForm, canManage, employeeId]);
+  }, [applySecurityToForm, canManage, employeeId]);
 
   useEffect(() => {
     void loadSecurity();
@@ -159,28 +159,20 @@ export default function EmployeePortalAccessSection({
   async function postInvite(
     action: "invite" | "link" | "resend" | "disable_access" | "update_portal_access"
   ) {
-    if (!accessToken) {
-      setLocalMessage({ type: "err", text: "Session expiree. Reconnectez-vous." });
-      return;
-    }
-
     setBusy(true);
     setLocalMessage(null);
     try {
       const res = await fetch(
         `/api/direction/ressources/employes/${employeeId}/invite-account`,
-        {
+        hororaNexusSessionRequestInit({
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action,
             portalRole: action === "disable_access" ? undefined : portalRole,
             permissions: portalPermissions,
           }),
-        }
+        })
       );
       const json = (await res.json().catch(() => ({}))) as {
         success?: boolean;
@@ -255,10 +247,6 @@ export default function EmployeePortalAccessSection({
   }
 
   async function postSecurityAction(action: "reactivate_account") {
-    if (!accessToken) {
-      setLocalMessage({ type: "err", text: "Session expiree. Reconnectez-vous." });
-      return;
-    }
     if (viewerRole !== "admin") {
       setLocalMessage({
         type: "err",
@@ -270,14 +258,14 @@ export default function EmployeePortalAccessSection({
     setBusy(true);
     setLocalMessage(null);
     try {
-      const res = await fetch(`/api/employees/${employeeId}/account-security`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ action }),
-      });
+      const res = await fetch(
+        `/api/employees/${employeeId}/account-security`,
+        hororaNexusSessionRequestInit({
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action }),
+        })
+      );
       const json = (await res.json().catch(() => ({}))) as {
         success?: boolean;
         error?: string;
@@ -457,7 +445,7 @@ export default function EmployeePortalAccessSection({
             <button
               type="button"
               className="tagora-dark-action employee-portal-access-save-btn"
-              disabled={busy || !accessToken || !canSavePortalAccess}
+              disabled={busy || !canSavePortalAccess}
               onClick={() => void postInvite("update_portal_access")}
               title={
                 canSavePortalAccess
@@ -480,7 +468,7 @@ export default function EmployeePortalAccessSection({
             <button
               type="button"
               className="tagora-dark-action"
-              disabled={busy || !accessToken || !canInvite}
+              disabled={busy || !canInvite}
               onClick={() => void postInvite("invite")}
             >
               Inviter un compte utilisateur
@@ -488,7 +476,7 @@ export default function EmployeePortalAccessSection({
             <button
               type="button"
               className="tagora-dark-outline-action"
-              disabled={busy || !accessToken || !canLink}
+              disabled={busy || !canLink}
               onClick={() => void postInvite("link")}
             >
               Lier a un compte existant
@@ -496,7 +484,7 @@ export default function EmployeePortalAccessSection({
             <button
               type="button"
               className="tagora-dark-outline-action"
-              disabled={busy || !accessToken || !canResend}
+              disabled={busy || !canResend}
               onClick={() => void postInvite("resend")}
             >
               Renvoyer l invitation
@@ -504,7 +492,7 @@ export default function EmployeePortalAccessSection({
             <button
               type="button"
               className="tagora-dark-outline-action"
-              disabled={busy || !accessToken || !canDisable}
+              disabled={busy || !canDisable}
               onClick={() => void postInvite("disable_access")}
             >
               Desactiver l acces
@@ -512,7 +500,7 @@ export default function EmployeePortalAccessSection({
             <button
               type="button"
               className="tagora-dark-action"
-              disabled={busy || !accessToken || !canReactivate}
+              disabled={busy || !canReactivate}
               onClick={() => void postSecurityAction("reactivate_account")}
             >
               Reactiver l acces

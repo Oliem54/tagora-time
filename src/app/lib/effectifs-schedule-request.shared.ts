@@ -184,8 +184,31 @@ export function overrideFromApprovedRequest(
     case "day_off":
     case "vacation":
     case "unavailable":
-    case "partial_absence":
-      return { kind: "exclude" };
+    case "partial_absence": {
+      if (!(req.startLocal && req.endLocal && req.endLocal > req.startLocal)) {
+        return { kind: "exclude" };
+      }
+      const absenceStart = maxTime(habitualStart, req.startLocal);
+      const absenceEnd = minTime(habitualEnd, req.endLocal);
+      if (toMinutes(absenceStart) >= toMinutes(absenceEnd)) return null;
+      if (
+        toMinutes(absenceStart) <= toMinutes(habitualStart) &&
+        toMinutes(absenceEnd) >= toMinutes(habitualEnd)
+      ) {
+        return { kind: "exclude" };
+      }
+      if (toMinutes(absenceStart) <= toMinutes(habitualStart)) {
+        return { kind: "slice", start: absenceEnd, end: habitualEnd };
+      }
+      if (toMinutes(absenceEnd) >= toMinutes(habitualEnd)) {
+        return { kind: "slice", start: habitualStart, end: absenceStart };
+      }
+      const morning = toMinutes(absenceStart) - toMinutes(habitualStart);
+      const afternoon = toMinutes(habitualEnd) - toMinutes(absenceEnd);
+      return afternoon >= morning
+        ? { kind: "slice", start: absenceEnd, end: habitualEnd }
+        : { kind: "slice", start: habitualStart, end: absenceStart };
+    }
     case "remote_work":
     case "available_extra":
       return null;
