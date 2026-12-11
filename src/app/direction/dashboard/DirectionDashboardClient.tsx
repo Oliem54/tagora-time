@@ -1,9 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import {
-  ArrowUpRight,
   BriefcaseBusiness,
   CalendarDays,
   Clock3,
@@ -25,12 +23,9 @@ import { supabase } from "../../lib/supabase/client";
 import { useCurrentAccess } from "../../hooks/useCurrentAccess";
 import { signOutToSwitchAccount } from "@/app/lib/auth/password-mfa.client";
 import HororaAppShell from "@/app/components/horora/HororaAppShell";
-import SectionCard from "@/app/components/ui/SectionCard";
-import AppCard from "@/app/components/ui/AppCard";
 import SecondaryButton from "@/app/components/ui/SecondaryButton";
 import TagoraLoadingScreen from "@/app/components/ui/TagoraLoadingScreen";
 import TagoraCountBadge from "@/app/components/TagoraCountBadge";
-import TagoraIconBadge from "@/app/components/TagoraIconBadge";
 import type { TagoraStatTone } from "@/app/components/tagora-stat-tone";
 
 type ModulePermission = "documents" | "livraisons" | "terrain" | "ressources" | "commissions" | null;
@@ -440,258 +435,117 @@ export default function DirectionDashboardClient() {
     <HororaAppShell
       workspace="direction"
       active="dashboard"
-      title="Tableau de bord"
-      subtitle="Pilotage, horodateur et opérations HORORA."
+      title="Aujourd'hui"
+      subtitle="Décisions du jour pour la direction."
       primaryAction={
         <SecondaryButton onClick={handleLogout}>Se déconnecter</SecondaryButton>
       }
     >
-      <div className="ui-stack-lg tagora-dashboard-page tagora-dashboard-page--direction">
-        <section className="tagora-panel" style={{ padding: 16 }}>
-          <h2 className="section-title" style={{ marginTop: 0 }}>
-            Mon horodateur
-          </h2>
-          <p className="tagora-note" style={{ marginTop: 0, lineHeight: 1.5 }}>
-            Mes heures et mes pointages personnels. La gestion des présences des employés reste dans Gestion des pointages.
+      <div className="horora-today tagora-dashboard-page tagora-dashboard-page--direction">
+        <section className="horora-today-hero">
+          <p className="horora-today-kicker">Aujourd&apos;hui</p>
+          <h2>Ce qui demande une décision</h2>
+          <p>
+            Les présences, les alertes et les opérations du rôle Direction. Les permissions existantes décident encore de ce qui s&apos;ouvre.
           </p>
-          <a href="/employe/horodateur">Ouvrir mon horodateur</a>
         </section>
 
         {isDirectionCoreRole ? (
-          <motion.section
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, ease: "easeOut" }}
-          >
-            <AppCard
-              className="ui-stack-sm"
-              style={{
-                padding: "var(--ui-space-4)",
-                borderLeft: "4px solid #f97316",
-              }}
-            >
-              <div
-                className="direction-dashboard-alert-summary"
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: "var(--ui-space-4)",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                }}
-              >
-                <div style={{ fontWeight: 600, color: "#102544" }}>Résumé alertes</div>
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: "var(--ui-space-5)",
-                    fontSize: 14,
-                    color: "#64748b",
-                  }}
-                >
-                  <span>
-                    A traiter :{" "}
-                    <strong style={{ color: "#102544" }}>{alertesATraiterSum}</strong>
-                  </span>
-                  <span>
-                    Critiques :{" "}
-                    <strong style={{ color: "#102544" }}>{alertCenterMeta.critical}</strong>
-                  </span>
-                  <span>
-                    Echecs SMS / courriel :{" "}
-                    <strong style={{ color: "#102544" }}>{alertCenterMeta.failed}</strong>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="tagora-dark-action"
-                  onClick={() => router.push(`${ALERT_CENTER_HREF}?status=open`)}
-                  style={{ padding: "8px 14px", fontSize: 14 }}
-                >
-                  Ouvrir le centre d&apos;alertes
-                </button>
-              </div>
-            </AppCard>
-          </motion.section>
+          <section className="horora-today-metrics" aria-label="Indicateurs du jour">
+            <article>
+              <span>À traiter</span>
+              <strong>{alertesATraiterSum}</strong>
+            </article>
+            <article>
+              <span>Critiques</span>
+              <strong>{alertCenterMeta.critical}</strong>
+            </article>
+            <article>
+              <span>Échecs SMS ou courriel</span>
+              <strong>{alertCenterMeta.failed}</strong>
+            </article>
+            <article>
+              <span>Horaires en attente</span>
+              <strong>{pendingEffectifsScheduleCount}</strong>
+            </article>
+          </section>
         ) : null}
 
-        {groupedModules.map((group, groupIndex) => (
-          <motion.section
-            key={group.id}
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.42, delay: groupIndex * 0.06, ease: "easeOut" }}
-          >
-            <SectionCard
-              title={group.title}
-              subtitle={group.subtitle}
-            >
-              <div
-                className="tagora-dashboard-module-grid direction-dashboard-module-grid"
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-                  gap: "var(--ui-space-5)",
-                  alignItems: "stretch",
-                }}
-              >
-                {group.modules.map((item, moduleIndex) => {
-                  const Icon = item.icon;
+        <section className="horora-today-shortcuts" aria-label="Raccourcis">
+          <a href="/direction/horodateur">Gestion des pointages</a>
+          <a href="/employe/horodateur">Mon horodateur</a>
+          <a href="/direction/alertes">Centre d&apos;alertes</a>
+          <a href="/direction/livraisons">Livraisons</a>
+        </section>
 
-                  return (
-                    <motion.article
-                      key={item.href}
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        duration: 0.34,
-                        delay: groupIndex * 0.05 + moduleIndex * 0.03,
-                        ease: "easeOut",
-                      }}
-                      whileHover={{ y: -6 }}
-                      style={{ height: "100%" }}
+        {groupedModules.map((group) => (
+          <section key={group.id} className="horora-today-directory">
+            <header>
+              <h2>{group.title}</h2>
+              <p>{group.subtitle}</p>
+            </header>
+            <ul>
+              {group.modules.map((item) => {
+                const waiting = notificationCountByHref.get(item.href) ?? 0;
+                return (
+                  <li key={item.href}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        router.push(
+                          item.href === ALERT_CENTER_HREF
+                            ? `${ALERT_CENTER_HREF}?status=open`
+                            : item.href
+                        )
+                      }
                     >
-                      <AppCard className="ui-stack-md tagora-dashboard-module-card" style={{ height: "100%", minHeight: 262, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                        <div className="ui-stack-md" style={{ flex: 1 }}>
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "flex-start",
-                              justifyContent: "space-between",
-                              gap: 14,
-                            }}
-                          >
-                            <motion.div
-                              whileHover={{ y: -1, scale: 1.04 }}
-                              transition={{ duration: 0.18, ease: "easeOut" }}
-                            >
-                              <TagoraIconBadge tone={item.tone} size="lg">
-                                <Icon size={24} strokeWidth={2.1} aria-hidden />
-                              </TagoraIconBadge>
-                            </motion.div>
-                          </div>
-
-                          <div className="ui-stack-sm">
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                gap: 10,
-                              }}
-                            >
-                              <h3
-                                style={{
-                                  margin: 0,
-                                  fontSize: 24,
-                                  lineHeight: 1.08,
-                                  letterSpacing: "-0.03em",
-                                  color: "#102544",
-                                }}
-                              >
-                                {item.label}
-                              </h3>
-                              {(notificationCountByHref.get(item.href) ?? 0) > 0 ? (
-                                <TagoraCountBadge
-                                  aria-label={
-                                    item.href === ALERT_CENTER_HREF
-                                      ? `${notificationCountByHref.get(item.href)} alerte(s) (ouvertes, echecs ou critiques non traitees)`
-                                      : `${notificationCountByHref.get(item.href)} en attente`
-                                  }
-                                >
-                                  {notificationCountByHref.get(item.href)}
-                                </TagoraCountBadge>
-                              ) : null}
-                            </div>
-                            <p
-                              style={{
-                                margin: 0,
-                                color: "#64748b",
-                                lineHeight: 1.65,
-                                fontSize: 14,
-                              }}
-                            >
-                              {item.description}
-                            </p>
-                          </div>
-                        </div>
-
-                        <motion.button
-                          type="button"
-                          className="tagora-dark-action"
-                          whileHover={{ y: -1 }}
-                          transition={{ duration: 0.16, ease: "easeOut" }}
-                          onClick={() =>
-                            router.push(
-                              item.href === ALERT_CENTER_HREF
-                                ? `${ALERT_CENTER_HREF}?status=open`
-                                : item.href
-                            )
-                          }
-                          style={{
-                            width: "100%",
-                            justifyContent: "space-between",
-                            marginTop: 20,
-                          }}
-                        >
-                          <span>Acceder</span>
-                          <ArrowUpRight size={16} />
-                        </motion.button>
-                      </AppCard>
-                    </motion.article>
-                  );
-                })}
-              </div>
-            </SectionCard>
-          </motion.section>
+                      <span>{item.label}</span>
+                      <small>{item.description}</small>
+                    </button>
+                    {waiting > 0 ? (
+                      <TagoraCountBadge
+                        aria-label={
+                          item.href === ALERT_CENTER_HREF
+                            ? `${waiting} alerte(s) (ouvertes, echecs ou critiques non traitees)`
+                            : `${waiting} en attente`
+                        }
+                      >
+                        {waiting}
+                      </TagoraCountBadge>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         ))}
 
         {hasPermission("livraisons") ? (
-          <motion.section
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.42, delay: 0.2, ease: "easeOut" }}
-          >
-            <SectionCard
-              title="Documents de livraison et ramassage"
-              subtitle="Accès rapide aux archives, preuves, signatures, photos et documents liés."
+          <section className="horora-today-directory">
+            <header>
+              <h2>Documents de livraison et ramassage</h2>
+              <p>Archives, preuves, signatures, photos et documents liés.</p>
+            </header>
+            <form
+              className="horora-today-shortcuts direction-dashboard-archive-toolbar"
+              onSubmit={(event) => {
+                event.preventDefault();
+                goToArchives();
+              }}
             >
-              <AppCard className="ui-stack-md">
-                <div
-                  className="direction-dashboard-archive-toolbar"
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "minmax(220px, 1fr) auto auto",
-                    gap: "var(--ui-space-3)",
-                    alignItems: "center",
-                  }}
-                >
-                  <input
-                    type="text"
-                    className="tagora-input"
-                    value={archiveSearch}
-                    onChange={(event) => setArchiveSearch(event.target.value)}
-                    placeholder="Chercher un dossier (client, commande, facture...)"
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        goToArchives();
-                      }
-                    }}
-                  />
-                  <SecondaryButton onClick={() => goToArchives("")}>Ouvrir les archives</SecondaryButton>
-                  <button
-                    type="button"
-                    className="tagora-dark-action"
-                    onClick={() => goToArchives()}
-                  >
-                    Chercher un dossier
-                  </button>
-                </div>
-              </AppCard>
-            </SectionCard>
-          </motion.section>
+              <input
+                type="text"
+                className="tagora-input"
+                value={archiveSearch}
+                onChange={(event) => setArchiveSearch(event.target.value)}
+                placeholder="Client, commande ou facture"
+              />
+              <button type="button" onClick={() => goToArchives("")}>
+                Ouvrir les archives
+              </button>
+              <button type="submit">Chercher un dossier</button>
+            </form>
+          </section>
         ) : null}
       </div>
     </HororaAppShell>

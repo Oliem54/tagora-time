@@ -109,6 +109,7 @@ const EMPLOYEE_NAV: HororaNavItem[] = [
 
 const DIRECTION_NAV: HororaNavItem[] = [
   { id: "dashboard", href: "/direction/dashboard", label: "Aujourd'hui", icon: LayoutDashboard, group: "Aujourd'hui" },
+  { id: "alertes", href: "/direction/alertes", label: "Centre d'alertes", icon: Bell, group: "Aujourd'hui" },
   PERSONAL_PUNCH_NAV,
   TEAM_PUNCH_NAV,
   { id: "registre", href: "/direction/horodateur/registre", label: "Registre", icon: FileSpreadsheet, group: "Équipe et temps" },

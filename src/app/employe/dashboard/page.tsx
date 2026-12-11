@@ -313,6 +313,11 @@ export default function EmployeDashboardPage() {
       }
     >
       <div className="ui-stack-lg tagora-dashboard-page tagora-dashboard-page--employe">
+        <section className="horora-today-hero">
+          <p className="horora-today-kicker">Aujourd&apos;hui</p>
+          <h2>Votre quart</h2>
+          <p>Le pointage personnel reste ici. Livraisons, terrain et documents s&apos;ouvrent ensuite selon vos droits.</p>
+        </section>
         <EmployeDashboardWelcome
           user={user}
           punch={punch}
