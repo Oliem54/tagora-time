@@ -1,3 +1,13 @@
+/** Dates select employees; they do not recompute payroll_company_summary totals. */
+export const PAYROLL_CUMULATIVE_NOTICE =
+  "Les dates gardent les employés dont la première et la dernière date connues croisent l'intervalle. Les heures et les montants restent les cumuls enregistrés. Ils ne sont pas recalculés.";
+
+export const PAYROLL_SESSION_UNREAD =
+  "La session de lecture n'est pas attachée. Aucun total n'est affiché.";
+
+export const PAYROLL_RANGE_EMPTY =
+  "Aucun employé dont l'activité connue croise cet intervalle.";
+
 export function financeDataUnavailable(raw: string): string {
   const text = raw.toLowerCase();
   const missingView =

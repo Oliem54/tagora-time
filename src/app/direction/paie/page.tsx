@@ -5,7 +5,12 @@ import AccessNotice from "@/app/components/AccessNotice";
 import DirectionFinanceRestrictedScreen from "@/app/components/direction/DirectionFinanceRestrictedScreen";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
-import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
+import {
+  financeDataUnavailable,
+  PAYROLL_CUMULATIVE_NOTICE,
+  PAYROLL_RANGE_EMPTY,
+  PAYROLL_SESSION_UNREAD,
+} from "@/app/lib/finance/finance-load.shared";
 import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
 
 type OperationalPayrollRow = {
@@ -46,6 +51,16 @@ export default function DirectionPaieOperationalPage() {
   const loadRows = useCallback(async () => {
     setLoading(true);
     setErrorMessage("");
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      setRows([]);
+      setErrorMessage(PAYROLL_SESSION_UNREAD);
+      setLoading(false);
+      return;
+    }
 
     const { data, error } = await supabase
       .from("direction_payroll_operational_summary")
@@ -119,7 +134,7 @@ export default function DirectionPaieOperationalPage() {
     <DirectionFinanceRestrictedScreen
       title="Paie — vue Direction"
       adminHref="/admin/paie"
-      operationalTitle="Heures consolidees (sans montants ni ventilation financiere)"
+      operationalTitle="Heures cumulées, sans montants ni ventilation financière"
     >
       {errorMessage ? (
         <AccessNotice title="Données indisponibles" description={financeDataUnavailable(errorMessage)} />
@@ -152,8 +167,11 @@ export default function DirectionPaieOperationalPage() {
                   onChange={(e) => setDateTo(e.target.value)}
                 />
               </label>
+              <p className="tagora-note" style={{ gridColumn: "1 / -1", margin: 0 }}>
+                {PAYROLL_CUMULATIVE_NOTICE}
+              </p>
               <div className="tagora-panel-muted" style={{ padding: 14 }}>
-                <div className="tagora-label">Total heures (periode)</div>
+                <div className="tagora-label">Heures cumulées</div>
                 <div style={{ marginTop: 6, fontSize: 22, fontWeight: 800 }}>
                   {formatHours(totalHours)}
                 </div>
@@ -166,16 +184,16 @@ export default function DirectionPaieOperationalPage() {
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid #e2e8f0" }}>
                   <th style={{ padding: "10px 12px" }}>Employe</th>
-                  <th style={{ padding: "10px 12px" }}>Premiere date</th>
-                  <th style={{ padding: "10px 12px" }}>Derniere date</th>
-                  <th style={{ padding: "10px 12px" }}>Heures</th>
+                  <th style={{ padding: "10px 12px" }}>Première date connue</th>
+                  <th style={{ padding: "10px 12px" }}>Dernière date connue</th>
+                  <th style={{ padding: "10px 12px" }}>Heures cumulées</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredRows.length === 0 ? (
                   <tr>
                     <td colSpan={4} style={{ padding: 16, color: "#64748b" }}>
-                      Aucune heure sur la periode selectionnee.
+                      {PAYROLL_RANGE_EMPTY}
                     </td>
                   </tr>
                 ) : (

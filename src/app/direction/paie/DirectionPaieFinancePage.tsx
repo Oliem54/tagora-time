@@ -5,7 +5,12 @@ import HeaderTagora from "@/app/components/HeaderTagora";
 import AccessNotice from "@/app/components/AccessNotice";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
-import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
+import {
+  financeDataUnavailable,
+  PAYROLL_CUMULATIVE_NOTICE,
+  PAYROLL_RANGE_EMPTY,
+  PAYROLL_SESSION_UNREAD,
+} from "@/app/lib/finance/finance-load.shared";
 import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
 import {
   ACCOUNT_REQUEST_COMPANIES,
@@ -130,6 +135,16 @@ export default function DirectionPayrollPage() {
   const loadRows = useCallback(async () => {
     setLoading(true);
     setErrorMessage("");
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      setRows([]);
+      setErrorMessage(PAYROLL_SESSION_UNREAD);
+      setLoading(false);
+      return;
+    }
 
     const { data, error } = await supabase
       .from("payroll_company_summary")
@@ -280,14 +295,14 @@ export default function DirectionPayrollPage() {
       toCsvLine([
         "Nom",
         "Compagnie",
-        "Total heures",
-        "Total salaire",
-        "Total marge",
-        "Total facturable",
-        "Profit",
+        "Heures cumulees",
+        "Salaire cumule",
+        "Marge cumulee",
+        "Facturable cumule",
+        "Profit cumule",
         "% marge",
-        "Periode debut",
-        "Periode fin",
+        "Premiere date connue",
+        "Derniere date connue",
       ]),
       ...filteredRows.map((row) =>
         toCsvLine([
@@ -387,8 +402,12 @@ export default function DirectionPayrollPage() {
             </select>
           </label>
 
+          <p className="tagora-note" style={{ gridColumn: "1 / -1", margin: 0 }}>
+            {PAYROLL_CUMULATIVE_NOTICE}
+          </p>
+
           <label className="tagora-field">
-            <span className="tagora-label">Date debut</span>
+            <span className="tagora-label">Activité connue du</span>
             <input
               type="date"
               value={dateFrom}
@@ -398,7 +417,7 @@ export default function DirectionPayrollPage() {
           </label>
 
           <label className="tagora-field">
-            <span className="tagora-label">Date fin</span>
+            <span className="tagora-label">au</span>
             <input
               type="date"
               value={dateTo}
@@ -435,12 +454,12 @@ export default function DirectionPayrollPage() {
           marginTop: 24,
         }}
       >
-        <StatCard label="Heures totales" value={formatHours(overallTotals.totalHours)} />
-        <StatCard label="Salaire total" value={formatMoney(overallTotals.totalSalary)} />
-        <StatCard label="Marge totale" value={formatMoney(overallTotals.totalMargin)} />
-        <StatCard label="Facturable total" value={formatMoney(overallTotals.totalBillable)} />
+        <StatCard label="Heures cumulées" value={formatHours(overallTotals.totalHours)} />
+        <StatCard label="Salaire cumulé" value={formatMoney(overallTotals.totalSalary)} />
+        <StatCard label="Marge cumulée" value={formatMoney(overallTotals.totalMargin)} />
+        <StatCard label="Facturable cumulé" value={formatMoney(overallTotals.totalBillable)} />
         <StatCard
-          label="Profit global"
+          label="Profit cumulé"
           value={formatMoney(overallTotals.profit)}
           tone={getProfitTone(overallTotals.profit, computeMarginPercent(overallTotals.totalMargin, overallTotals.totalBillable))}
         />
@@ -485,7 +504,7 @@ export default function DirectionPayrollPage() {
         >
           {companyTotals.length === 0 ? (
             <p className="tagora-note">
-              Aucune donnee disponible pour la periode selectionnee.
+              {PAYROLL_RANGE_EMPTY}
             </p>
           ) : (
             companyTotals.map((item) => (
@@ -566,7 +585,7 @@ export default function DirectionPayrollPage() {
               <tr>
                 <th style={thStyle}>Nom</th>
                 <th style={thStyle}>Compagnie</th>
-                <th style={thStyle}>Total heures</th>
+                <th style={thStyle}>Heures cumulées</th>
                 <th style={thStyle}>Total salaire</th>
                 <th style={thStyle}>Total marge</th>
                 <th style={thStyle}>Total facturable</th>
@@ -579,7 +598,7 @@ export default function DirectionPayrollPage() {
               {filteredRows.length === 0 ? (
                 <tr>
                   <td style={tdStyle} colSpan={9}>
-                    Aucune ligne de paie sur la periode selectionnee.
+                    {PAYROLL_RANGE_EMPTY}
                   </td>
                 </tr>
               ) : (

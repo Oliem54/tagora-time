@@ -7,7 +7,10 @@ import HeaderTagora from "@/app/components/HeaderTagora";
 import AccessNotice from "@/app/components/AccessNotice";
 import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
-import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
+import {
+  financeDataUnavailable,
+  PAYROLL_SESSION_UNREAD,
+} from "@/app/lib/finance/finance-load.shared";
 import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
 import {
   ACCOUNT_REQUEST_COMPANIES,
@@ -224,6 +227,15 @@ export default function TempsTitanPage() {
     setLoading(true);
     setErrorMessage("");
     setSuccessMessage("");
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      setErrorMessage(PAYROLL_SESSION_UNREAD);
+      setLoading(false);
+      return;
+    }
 
     const results = await Promise.allSettled([
       supabase.from("chauffeurs").select("id, nom, taux_base_titan, social_benefits_percent, primary_company").order("id", { ascending: true }),

@@ -7,7 +7,10 @@ import { supabase } from "@/app/lib/supabase/client";
 import { useCurrentAccess } from "@/app/hooks/useCurrentAccess";
 import DirectionFinancePhase2Notice from "@/app/components/admin/DirectionFinancePhase2Notice";
 import { hasFinanceModuleAccess } from "@/app/lib/auth/admin-finance";
-import { financeDataUnavailable } from "@/app/lib/finance/finance-load.shared";
+import {
+  financeDataUnavailable,
+  PAYROLL_SESSION_UNREAD,
+} from "@/app/lib/finance/finance-load.shared";
 import { civilDateIso, firstCivilDayOfMonthIso } from "@/app/lib/datetime/civil-date.shared";
 import {
   ACCOUNT_REQUEST_COMPANIES,
@@ -108,6 +111,16 @@ export default function DirectionPayrollByCompanyPage() {
   const loadRows = useCallback(async () => {
     setLoading(true);
     setErrorMessage("");
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      setRows([]);
+      setErrorMessage(PAYROLL_SESSION_UNREAD);
+      setLoading(false);
+      return;
+    }
 
     const { data, error } = await supabase
       .from("temps_titan")
