@@ -35,6 +35,7 @@ export type HororaNavId =
   | "paie"
   | "commissions"
   | "livres"
+  | "historiqueFinancier"
   | "paieSynthese"
   | "ventilation"
   | "journalCouts"
@@ -119,6 +120,7 @@ const DIRECTION_NAV: HororaNavItem[] = [
   { id: "quarts", href: "/direction/horodateur/quarts", label: "Quarts passés", icon: CalendarRange, group: "Équipe et temps" },
   { id: "effectifs", href: "/direction/effectifs", label: "Effectifs", icon: Users, group: "Équipe et temps" },
   ...OPERATIONS_DIRECTION,
+  { id: "historiqueFinancier", href: "/direction/finances/historique", label: "Historique financier", icon: FileSpreadsheet, group: "Rémunération" },
   { id: "paie", href: "/direction/horodateur/rapport-comptable", label: "Rapport comptable", icon: Wallet, group: "Rémunération" },
   { id: "comptes", href: "/direction/demandes-comptes", label: "Comptes", icon: UserRound, group: "Réglages" },
 ];
@@ -126,6 +128,7 @@ const DIRECTION_NAV: HororaNavItem[] = [
 const ADMIN_REMUNERATION: HororaNavItem[] = [
   { id: "commissions", href: "/admin/commissions", label: "Commissions et objectifs", icon: Target, group: "Rémunération" },
   { id: "livres", href: "/direction/commissions", label: "Livres de ventes", icon: BookOpen, group: "Rémunération" },
+  { id: "historiqueFinancier", href: "/direction/finances/historique", label: "Historique financier", icon: FileSpreadsheet, group: "Rémunération" },
   { id: "paieSynthese", href: "/admin/paie", label: "Paie", icon: Receipt, group: "Rémunération" },
   { id: "ventilation", href: "/admin/paie-compagnies", label: "Répartition Oliem / Titan", icon: Receipt, group: "Rémunération" },
   { id: "journalCouts", href: "/admin/temps-titan-finance", label: "Journal des heures et coûts", icon: Wallet, group: "Rémunération" },

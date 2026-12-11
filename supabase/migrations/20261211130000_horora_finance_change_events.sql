@@ -1,9 +1,12 @@
 -- NOT APPLIED.
--- Distinct GO required. Name this file and one database before any apply.
+-- Distinct GO required. Name this file, its SHA256, and one database before any apply.
 -- Depends on public.sales_objectives, public.commission_entries and public.commission_rules.
 -- public.commission_sale_lines is attached only when that table already exists.
 -- No backfill. Past values that were never stored are not invented.
--- Future inserts, updates and deletes are appended. The event table itself rejects update and delete.
+-- The actor is the HORORA session user already stamped on the row
+-- (created_by / updated_by), including a Nexus handoff mapped to that user.
+-- auth.uid() is only the fallback when the write itself carries the session.
+-- Direct inserts are refused. Update, delete and truncate are refused.
 
 begin;
 
@@ -11,6 +14,7 @@ create table if not exists public.horora_finance_change_events (
   id uuid primary key default gen_random_uuid(),
   recorded_at timestamptz not null default timezone('utc', now()),
   organization_id uuid null,
+  organization_company_id uuid null,
   company_context text null,
   entity_table text not null,
   entity_id text not null,
@@ -41,6 +45,31 @@ alter table public.horora_finance_change_events force row level security;
 revoke all on table public.horora_finance_change_events from public;
 revoke all on table public.horora_finance_change_events from anon;
 revoke all on table public.horora_finance_change_events from authenticated;
+revoke truncate on table public.horora_finance_change_events from public;
+revoke truncate on table public.horora_finance_change_events from anon;
+revoke truncate on table public.horora_finance_change_events from authenticated;
+
+create or replace function public.horora_finance_change_payload(row_data jsonb)
+returns jsonb
+language sql
+immutable
+set search_path = pg_catalog
+as $$
+  select case
+    when row_data is null then null
+    else (
+      select coalesce(jsonb_object_agg(item.key, item.value), '{}'::jsonb)
+      from jsonb_each(row_data) as item
+      where item.key not in (
+        'email', 'phone', 'telephone', 'password', 'token', 'secret',
+        'iban', 'nas', 'sin', 'ssn', 'bank_account'
+      )
+        and item.key not ilike '%password%'
+        and item.key not ilike '%token%'
+        and item.key not ilike '%secret%'
+    )
+  end;
+$$;
 
 create or replace function public.horora_finance_change_events_append_only()
 returns trigger
@@ -59,6 +88,32 @@ create trigger horora_finance_change_events_no_update
   before update or delete on public.horora_finance_change_events
   for each row execute function public.horora_finance_change_events_append_only();
 
+drop trigger if exists horora_finance_change_events_no_truncate
+  on public.horora_finance_change_events;
+create trigger horora_finance_change_events_no_truncate
+  before truncate on public.horora_finance_change_events
+  for each statement execute function public.horora_finance_change_events_append_only();
+
+create or replace function public.horora_finance_change_events_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+begin
+  if current_setting('horora.finance_event_internal', true) is distinct from '1' then
+    raise exception 'direct finance event insert is refused';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists horora_finance_change_events_guard
+  on public.horora_finance_change_events;
+create trigger horora_finance_change_events_guard
+  before insert on public.horora_finance_change_events
+  for each row execute function public.horora_finance_change_events_guard();
+
 create or replace function public.horora_record_finance_change()
 returns trigger
 language plpgsql
@@ -68,23 +123,55 @@ as $$
 declare
   payload jsonb;
   previous jsonb;
+  source jsonb;
   org_text text;
+  company_text text;
+  actor_text text;
+  org_id uuid;
+  company_id uuid;
+  actor_id uuid;
 begin
   if tg_op = 'DELETE' then
-    previous := to_jsonb(old);
+    previous := public.horora_finance_change_payload(to_jsonb(old));
     payload := null;
   elsif tg_op = 'UPDATE' then
-    previous := to_jsonb(old);
-    payload := to_jsonb(new);
+    previous := public.horora_finance_change_payload(to_jsonb(old));
+    payload := public.horora_finance_change_payload(to_jsonb(new));
   else
     previous := null;
-    payload := to_jsonb(new);
+    payload := public.horora_finance_change_payload(to_jsonb(new));
   end if;
 
-  org_text := nullif(coalesce(payload, previous)->>'organization_id', '');
+  source := coalesce(payload, previous);
+  org_text := nullif(source->>'organization_id', '');
+  company_text := nullif(source->>'organization_company_id', '');
+  actor_text := coalesce(
+    nullif(current_setting('horora.actor_user_id', true), ''),
+    nullif(source->>'updated_by', ''),
+    nullif(source->>'created_by', ''),
+    auth.uid()::text
+  );
 
+  begin
+    org_id := org_text::uuid;
+  exception when invalid_text_representation then
+    org_id := null;
+  end;
+  begin
+    company_id := company_text::uuid;
+  exception when invalid_text_representation then
+    company_id := null;
+  end;
+  begin
+    actor_id := nullif(actor_text, '')::uuid;
+  exception when invalid_text_representation then
+    actor_id := null;
+  end;
+
+  perform set_config('horora.finance_event_internal', '1', true);
   insert into public.horora_finance_change_events (
     organization_id,
+    organization_company_id,
     company_context,
     entity_table,
     entity_id,
@@ -94,16 +181,17 @@ begin
     before_row,
     after_row
   ) values (
-    case when org_text is null then null else org_text::uuid end,
-    nullif(coalesce(payload, previous)->>'company_context', ''),
+    org_id,
+    company_id,
+    nullif(source->>'company_context', ''),
     tg_table_name,
-    coalesce(payload, previous)->>'id',
+    source->>'id',
     lower(tg_op),
-    auth.uid(),
+    actor_id,
     nullif(
       coalesce(
-        nullif(coalesce(payload, previous)->>'updated_by_name', ''),
-        nullif(coalesce(payload, previous)->>'created_by_name', '')
+        nullif(source->>'updated_by_name', ''),
+        nullif(source->>'created_by_name', '')
       ),
       ''
     ),
@@ -115,7 +203,7 @@ end;
 $$;
 
 comment on function public.horora_record_finance_change() is
-  'Writes the real old and new row for a future finance change. Does not reconstruct missing history.';
+  'Writes the real old and new finance fields for a future change. Does not reconstruct missing history.';
 
 revoke all on function public.horora_record_finance_change() from public;
 revoke all on function public.horora_record_finance_change() from anon;
@@ -123,6 +211,81 @@ revoke all on function public.horora_record_finance_change() from authenticated;
 revoke all on function public.horora_finance_change_events_append_only() from public;
 revoke all on function public.horora_finance_change_events_append_only() from anon;
 revoke all on function public.horora_finance_change_events_append_only() from authenticated;
+revoke all on function public.horora_finance_change_events_guard() from public;
+revoke all on function public.horora_finance_change_events_guard() from anon;
+revoke all on function public.horora_finance_change_events_guard() from authenticated;
+revoke all on function public.horora_finance_change_payload(jsonb) from public;
+revoke all on function public.horora_finance_change_payload(jsonb) from anon;
+revoke all on function public.horora_finance_change_payload(jsonb) from authenticated;
+
+create or replace function public.horora_list_finance_change_events(
+  p_actor uuid,
+  p_organization_id uuid
+)
+returns table (
+  id uuid,
+  recorded_at timestamptz,
+  organization_id uuid,
+  organization_company_id uuid,
+  company_context text,
+  entity_table text,
+  entity_id text,
+  action text,
+  actor_user_id uuid,
+  actor_name text,
+  before_row jsonb,
+  after_row jsonb
+)
+language sql
+stable
+security definer
+set search_path = pg_catalog
+as $$
+  select
+    e.id,
+    e.recorded_at,
+    e.organization_id,
+    e.organization_company_id,
+    e.company_context,
+    e.entity_table,
+    e.entity_id,
+    e.action,
+    e.actor_user_id,
+    e.actor_name,
+    e.before_row,
+    e.after_row
+  from public.horora_finance_change_events e
+  where p_actor is not null
+    and p_organization_id is not null
+    and e.organization_id = p_organization_id
+    and exists (
+      select 1
+      from public.organization_memberships m
+      where m.user_id = p_actor
+        and m.organization_id = p_organization_id
+        and m.status = 'active'
+        and m.role in ('organization_owner', 'organization_admin', 'direction')
+    )
+  order by e.recorded_at desc
+  limit 200;
+$$;
+
+comment on function public.horora_list_finance_change_events(uuid, uuid) is
+  'Lists future finance events for the caller organization only. The API passes the HORORA session actor.';
+
+revoke all on function public.horora_list_finance_change_events(uuid, uuid) from public;
+revoke all on function public.horora_list_finance_change_events(uuid, uuid) from anon;
+revoke all on function public.horora_list_finance_change_events(uuid, uuid) from authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_catalog.pg_roles where rolname = 'service_role') then
+    execute 'revoke all on table public.horora_finance_change_events from service_role';
+    execute 'revoke truncate on table public.horora_finance_change_events from service_role';
+    execute 'revoke all on function public.horora_record_finance_change() from service_role';
+    execute 'grant execute on function public.horora_list_finance_change_events(uuid, uuid) to service_role';
+  end if;
+end $$;
 
 drop trigger if exists horora_record_finance_change on public.sales_objectives;
 create trigger horora_record_finance_change

@@ -1,10 +1,14 @@
 -- NOT APPLIED.
--- Distinct GO required. Name this file and one database before any apply.
+-- The 2026-12-11 GO named SHA256 E063172C6E6E2B2B4AD42D0012CC06E059986B0F1FB7C5100CA8DAB9C1CD7918.
+-- That text showed only stored duree_heures. The validated summary uses
+-- payable_minutes / 60 when that value is positive, otherwise duree_heures.
+-- Application of the previous text was stopped. This file awaits a new GO
+-- that names its new fingerprint and the database qokyobcvplzufshydhih.
 -- Depends on public.horora_caller_can_read_direction_payroll from
 -- 20261211103000_direction_payroll_caller_predicate.sql.
 -- Does not replace public.direction_payroll_operational_summary.
--- Does not recompute hours: duree_heures stays the stored column.
--- The validated total remains the existing summary view.
+-- company_context stays the stored value. The hour column uses the same
+-- payable rule as the summary. No salary amount is selected.
 
 begin;
 
@@ -17,7 +21,10 @@ select
   tt.employe_nom,
   tt.date_travail,
   tt.type_travail,
-  tt.duree_heures
+  case
+    when coalesce(tt.payable_minutes, 0) > 0 then tt.payable_minutes::numeric / 60.0
+    else coalesce(tt.duree_heures, 0)
+  end as duree_heures
 from public.temps_titan tt
 join public.chauffeurs c
   on c.id = tt.employe_id
