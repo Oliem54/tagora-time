@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 export default function MentionsLegalesPage() {
   return (
     <MarketingShell currentPath="/mentions-legales">
-      <article className="mx-auto max-w-3xl px-6 py-16 text-slate-800">
+      <article className="mx-auto w-full min-w-0 max-w-3xl break-words px-4 py-16 text-slate-800 sm:px-6">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
           Mentions legales
         </h1>

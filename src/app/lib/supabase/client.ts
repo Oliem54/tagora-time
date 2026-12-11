@@ -1,5 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
-import { resolveHororaRuntimeSupabaseUrl } from "@/app/lib/supabase/supabase-host.shared";
+import { isLocalHostname } from "@/app/lib/canonical-domains";
+import { isBrowserLocalNexusFixture } from "@/app/lib/auth/horora-nexus-session.client";
+import { resolveBrowserSupabaseConfig } from "@/app/lib/supabase/supabase-host.shared";
 
 /** CRLF / espaces dans .env.local peuvent corrompre l’URL → Failed to fetch. */
 function trimEnv(value: string | undefined): string {
@@ -43,13 +45,28 @@ function installDevSupabaseRefreshTokenConsoleFilter() {
 
 installDevSupabaseRefreshTokenConsoleFilter();
 
-const supabaseUrl = resolveHororaRuntimeSupabaseUrl(
-  trimEnv(process.env.NEXT_PUBLIC_SUPABASE_URL)
-);
-const anonKey = trimEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-const publishableKey = trimEnv(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
-/** Priorité : ANON, sinon publishable (fallback). */
-const supabaseResolvedKey = anonKey || publishableKey;
+const browserSupabaseUrl = trimEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const browserFixture =
+  trimEnv(process.env.HORORA_LOCAL_NEXUS_FIXTURE) === "true" ||
+  isBrowserLocalNexusFixture() ||
+  (process.env.NODE_ENV === "development" &&
+    !browserSupabaseUrl &&
+    typeof window !== "undefined" &&
+    isLocalHostname(window.location.hostname));
+
+const browserSupabase = resolveBrowserSupabaseConfig({
+  url: browserSupabaseUrl,
+  anonKey: trimEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+  publishableKey: trimEnv(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY),
+  fixture: browserFixture ? "true" : "",
+  env: {
+    NODE_ENV: process.env.NODE_ENV,
+    VERCEL_ENV: process.env.VERCEL_ENV,
+    VERCEL_PROJECT_ID: process.env.VERCEL_PROJECT_ID,
+  },
+});
+const supabaseUrl = browserSupabase.url;
+const supabaseResolvedKey = browserSupabase.key;
 
 if (!supabaseUrl || !supabaseResolvedKey) {
   throw new Error(

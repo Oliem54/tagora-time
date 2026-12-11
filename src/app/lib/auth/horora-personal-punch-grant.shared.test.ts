@@ -229,6 +229,26 @@ describe("nominative direction personal punch grant", () => {
     ).toBe("table_absent");
   });
 
+  it("does not turn a grant without a fiche or membership into punch access", () => {
+    expect(
+      evaluateHororaPersonalPunchGrant({
+        portalRole: "direction",
+        capability: "punch_in_out",
+        callerAuthUserId: authUserId,
+        sessionOrganizationId: organizationId,
+        employee: employee({ active: false }),
+        grants: [grant()],
+        nowIso,
+      }).allowed
+    ).toBe(false);
+    const shared = read("src/app/api/horodateur/_shared.ts");
+    const profileAt = shared.indexOf("evaluateResolvedEmployeePunchProfile({");
+    const grantAt = shared.indexOf("lookupHororaPersonalPunchGrants(user.id)");
+    expect(profileAt).toBeGreaterThan(-1);
+    expect(grantAt).toBeGreaterThan(profileAt);
+    expect(shared).toContain("Aucune fiche employe n est liee");
+  });
+
   it("keeps the server punch, GPS and duplicate controls in place", () => {
     const shared = read("src/app/api/horodateur/_shared.ts");
     const decision = read("src/app/api/horodateur/employee-access-decision.shared.ts");

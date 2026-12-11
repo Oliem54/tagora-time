@@ -4,6 +4,10 @@ export const HORORA_STAGING_SUPABASE_HOST =
   "qokyobcvplzufshydhih.supabase.co" as const;
 export const HORORA_PRODUCTION_SUPABASE_URL =
   `https://${HORORA_PRODUCTION_SUPABASE_HOST}` as const;
+export const HORORA_LOCAL_FIXTURE_SUPABASE_URL =
+  "https://fixture.horora.local" as const;
+export const HORORA_LOCAL_FIXTURE_SUPABASE_ANON_KEY =
+  "horora-local-fixture-anon" as const;
 
 /**
  * Vercel marks the production target of every project as VERCEL_ENV=production.
@@ -83,4 +87,39 @@ export function resolveHororaRuntimeSupabaseUrl(
     throw new Error("Missing NEXT_PUBLIC_SUPABASE_URL");
   }
   return trimmed;
+}
+
+/**
+ * Local `next dev` fixture pages can render without a Staging or Production key.
+ * A configured Production host is still refused.
+ * `VERCEL_ENV=production` in a local development process does not select Production.
+ */
+export function resolveBrowserSupabaseConfig(input: {
+  url: string | null | undefined;
+  anonKey: string | null | undefined;
+  publishableKey: string | null | undefined;
+  fixture: string | null | undefined;
+  env?: NodeJS.ProcessEnv;
+}): { url: string; key: string } {
+  const env = input.env ?? process.env;
+  const configured = typeof input.url === "string" ? input.url.trim() : "";
+  const host = readSupabaseHostname(configured);
+  if (host === HORORA_PRODUCTION_SUPABASE_HOST) {
+    throw new Error("Le navigateur HORORA refuse l'hôte Production.");
+  }
+  const key =
+    (typeof input.anonKey === "string" ? input.anonKey.trim() : "") ||
+    (typeof input.publishableKey === "string" ? input.publishableKey.trim() : "");
+  const localFixture =
+    env.NODE_ENV === "development" && input.fixture === "true";
+  if (!configured && localFixture) {
+    return {
+      url: HORORA_LOCAL_FIXTURE_SUPABASE_URL,
+      key: key || HORORA_LOCAL_FIXTURE_SUPABASE_ANON_KEY,
+    };
+  }
+  return {
+    url: resolveHororaRuntimeSupabaseUrl(configured, env),
+    key,
+  };
 }

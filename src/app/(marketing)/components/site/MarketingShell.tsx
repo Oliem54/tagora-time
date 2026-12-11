@@ -12,7 +12,7 @@ export default function MarketingShell({
   currentPath = "/",
 }: MarketingShellProps) {
   return (
-    <main className="relative min-h-screen overflow-x-clip bg-[linear-gradient(180deg,#eff4ff_0%,#f6f8fc_24%,#fbfcfe_54%,#f3f7ff_100%)] text-slate-950">
+    <main className="relative min-h-screen w-full min-w-0 max-w-full overflow-x-clip bg-[linear-gradient(180deg,#eff4ff_0%,#f6f8fc_24%,#fbfcfe_54%,#f3f7ff_100%)] text-slate-950">
       <div className="absolute inset-x-0 top-0 -z-20 overflow-hidden">
         <div className="mx-auto h-[720px] max-w-[1600px] bg-[radial-gradient(circle_at_top_left,rgba(96,120,255,0.34),transparent_30%),radial-gradient(circle_at_top_right,rgba(56,189,248,0.22),transparent_24%),radial-gradient(circle_at_center,rgba(15,23,42,0.18),transparent_50%),linear-gradient(180deg,#071629_0%,#0c2240_58%,#15335c_100%)]" />
       </div>

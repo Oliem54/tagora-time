@@ -22,7 +22,7 @@ export default function RootLayout({
       lang="fr"
       className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
     >
-      <body suppressHydrationWarning className="min-h-full flex flex-col">
+      <body suppressHydrationWarning className="flex min-h-full min-w-0 flex-col overflow-x-clip">
         {children}
       </body>
     </html>
