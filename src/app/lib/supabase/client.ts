@@ -46,6 +46,8 @@ function installDevSupabaseRefreshTokenConsoleFilter() {
 installDevSupabaseRefreshTokenConsoleFilter();
 
 const browserSupabaseUrl = trimEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const browserAnonKey = trimEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const browserPublishableKey = trimEnv(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 const browserFixture =
   trimEnv(process.env.HORORA_LOCAL_NEXUS_FIXTURE) === "true" ||
   isBrowserLocalNexusFixture() ||
@@ -56,8 +58,8 @@ const browserFixture =
 
 const browserSupabase = resolveBrowserSupabaseConfig({
   url: browserSupabaseUrl,
-  anonKey: trimEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
-  publishableKey: trimEnv(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY),
+  anonKey: browserAnonKey,
+  publishableKey: browserPublishableKey,
   fixture: browserFixture ? "true" : "",
   env: {
     NODE_ENV: process.env.NODE_ENV,
@@ -141,8 +143,8 @@ export function getSupabaseBrowserLoginDebug() {
 
   return {
     hasUrl: Boolean(supabaseUrl),
-    hasAnonKey: Boolean(anonKey),
-    hasPublishableKey: Boolean(publishableKey),
+    hasAnonKey: Boolean(browserAnonKey),
+    hasPublishableKey: Boolean(browserPublishableKey),
     hasResolvedKey: Boolean(supabaseResolvedKey),
     host,
     /** À comparer avec l’onglet Network (filtre : token ou grant_type=password). */
