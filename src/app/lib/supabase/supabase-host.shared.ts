@@ -33,7 +33,11 @@ export function readSupabaseHostname(
 }
 
 export function isHororaProductionRuntime(
-  env: NodeJS.ProcessEnv = process.env
+  env: {
+    NODE_ENV?: string;
+    VERCEL_ENV?: string;
+    VERCEL_PROJECT_ID?: string;
+  } = process.env
 ): boolean {
   const projectId = env.VERCEL_PROJECT_ID?.trim() ?? "";
   if (HORORA_NON_PRODUCTION_VERCEL_PROJECT_IDS.has(projectId)) {
