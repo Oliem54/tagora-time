@@ -30,5 +30,9 @@ export default function TestSupabasePage() {
     test();
   }, []);
 
-  return <div>{resultat}</div>;
+  return (
+    <div style={{ maxWidth: "100%", overflowWrap: "anywhere", padding: 16 }}>
+      {resultat}
+    </div>
+  );
 }

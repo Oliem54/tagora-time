@@ -10,7 +10,11 @@
 -- delete still succeeds and no event is written.
 -- An event is written only when both the organization and the company can be
 -- attached. A child row borrows those fields from its sales objective.
--- A row that still has no organization or no company does not create an event.
+-- A row that still has no organization or no company does not create an event
+-- and does not block the business write.
+-- Supported commission writes stamp the HORORA session user on the row.
+-- Deleting estimated commission entries goes through
+-- horora_delete_estimated_commission_entries so the deleter is that session user.
 -- Direct inserts are refused. Update, delete and truncate of the event table are refused.
 
 begin;
@@ -379,6 +383,55 @@ begin
   if to_regclass('public.commission_sale_lines') is not null then
     execute 'drop trigger if exists horora_record_finance_change on public.commission_sale_lines';
     execute 'create trigger horora_record_finance_change after insert or update or delete on public.commission_sale_lines for each row execute function public.horora_record_finance_change()';
+  end if;
+end $$;
+
+alter table public.commission_rules
+  add column if not exists organization_id uuid,
+  add column if not exists company_context text,
+  add column if not exists created_by uuid,
+  add column if not exists created_by_name text;
+
+alter table public.commission_entries
+  add column if not exists company_context text,
+  add column if not exists created_by uuid,
+  add column if not exists created_by_name text,
+  add column if not exists updated_by uuid,
+  add column if not exists updated_by_name text;
+
+create or replace function public.horora_delete_estimated_commission_entries(
+  p_objective_id uuid,
+  p_actor uuid,
+  p_actor_name text
+)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $$
+begin
+  if p_objective_id is null or p_actor is null then
+    raise exception 'finance actor and objective are required';
+  end if;
+  perform set_config('horora.actor_user_id', p_actor::text, true);
+  perform set_config('horora.actor_name', coalesce(p_actor_name, ''), true);
+  delete from public.commission_entries
+  where objective_id = p_objective_id
+    and status = 'estimated';
+end;
+$$;
+
+comment on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) is
+  'Deletes estimated commission entries as the HORORA session actor. The actor argument is the server session user.';
+
+revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) from public;
+revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) from anon;
+revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) from authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_catalog.pg_roles where rolname = 'service_role') then
+    execute 'grant execute on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) to service_role';
   end if;
 end $$;
 

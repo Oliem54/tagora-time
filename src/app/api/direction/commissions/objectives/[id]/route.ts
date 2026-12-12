@@ -20,6 +20,8 @@ import { hasAdminFinanceAccess } from "@/app/lib/auth/admin-finance";
 import { loadDirectionGrantedOperationalObjectives } from "@/app/lib/commissions/sales-book-grants.server";
 import { loadSaleLedgerContext, objectiveHasSaleLines } from "@/app/lib/commissions/sales-ledger.server";
 import { localE2eRefuseExternalWrite } from "@/app/lib/auth/local-e2e-respond.server";
+import { loadAuthorizedWriteCompanies } from "@/app/lib/livraisons/session-company-scope.server";
+import { resolveAuthorizedWriteCompany } from "@/app/lib/livraisons/session-company-scope.shared";
 
 function asText(value: unknown) {
   if (typeof value !== "string") return null;
@@ -150,7 +152,14 @@ export async function PATCH(
     if (body.title !== undefined) patch.title = asText(body.title);
     if (body.description !== undefined) patch.description = asText(body.description);
     if (body.team_name !== undefined) patch.team_name = asText(body.team_name);
-    if (body.company_context !== undefined) patch.company_context = asText(body.company_context);
+    if (body.company_context !== undefined) {
+      const companies = await loadAuthorizedWriteCompanies(user, auth.organizationId);
+      const company = resolveAuthorizedWriteCompany(companies, asText(body.company_context));
+      if (!company.ok) {
+        return NextResponse.json({ error: company.error }, { status: company.status });
+      }
+      patch.company_context = company.company;
+    }
     if (body.period_start !== undefined) patch.period_start = asText(body.period_start);
     if (body.period_end !== undefined) patch.period_end = asText(body.period_end);
     if (body.chauffeur_id !== undefined) {
@@ -237,7 +246,10 @@ export async function PATCH(
     let commissionRecalculated = false;
     let commissionError: string | null = null;
     if (replacesAchieved) {
-      const recalc = await recalculateObjectiveCommissions(supabase, id, todayIsoLocal());
+      const recalc = await recalculateObjectiveCommissions(supabase, id, todayIsoLocal(), {
+        userId: user.id,
+        actorName,
+      });
       if ("error" in recalc) {
         commissionError = recalc.error ?? null;
       } else {

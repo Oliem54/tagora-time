@@ -1706,8 +1706,9 @@ select {
 .ui-stack-xs { display: grid; gap: var(--ui-space-2); }
 .ui-stack-sm { display: grid; gap: var(--ui-space-3); }
 .ui-stack-md { display: grid; gap: var(--ui-space-4); }
-.ui-stack-lg { display: grid; gap: var(--ui-space-6); }
-.ui-grid-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--ui-space-4); align-items: stretch; }
+.ui-stack-lg { display: grid; gap: var(--ui-space-6); min-width: 0; }
+.ui-stack-lg > * { min-width: 0; max-width: 100%; }
+.ui-grid-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--ui-space-4); align-items: stretch; }
 .ui-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-space-4); }
 .ui-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ui-space-4); }
 .ui-text-muted { color: var(--ui-color-text-muted); }
@@ -2567,6 +2568,8 @@ select {
 
 .ui-page-header-premium-2027 {
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
   min-height: auto;
   padding: 12px 20px;
   gap: 16px;
@@ -4165,6 +4168,17 @@ select {
   padding: 18px 22px;
 }
 
+@media (max-width: 767px) {
+  .employee-accounts-registry-page .employee-accounts-registry-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+
+  .employee-accounts-registry-page .employee-accounts-registry-hero .account-requests-premium-hero-actions {
+    justify-content: flex-start;
+  }
+}
+
 .employee-accounts-registry-page .employee-accounts-registry-logo-card {
   min-height: 112px;
   padding: 14px 16px;
@@ -5251,6 +5265,32 @@ select {
   flex-wrap: wrap;
 }
 
+.horora-finance-split {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1.7fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 24px;
+  min-width: 0;
+}
+
+.horora-finance-split > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 767px) {
+  .horora-finance-split,
+  .horora-stack-narrow {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .horora-stack-narrow > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 .spacer-8 {
   height: 8px;
 }
@@ -5449,6 +5489,8 @@ select {
   .tagora-page-navigation-button {
     flex: 1 1 220px;
     justify-content: center;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .tagora-header-title {

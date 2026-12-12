@@ -351,7 +351,8 @@ export async function insertSaleLines(input: {
   const recalculated = await recalculateObjectiveCommissions(
     input.supabase,
     input.objectiveId,
-    input.todayIso
+    input.todayIso,
+    { userId: input.user.id, actorName: input.actorName }
   );
   if ("error" in recalculated) {
     return { ok: false as const, error: recalculated.error, status: recalculated.status };

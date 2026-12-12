@@ -571,7 +571,7 @@ export default function TempsTitanPage() {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(340px, 1fr) minmax(0, 1.7fr)", gap: 24, alignItems: "start", marginTop: 24 }}>
+      <div className="horora-finance-split">
         <section className="tagora-panel">
           <h2 className="section-title" style={{ marginBottom: 18 }}>Ajouter une entree de temps</h2>
           <form onSubmit={handleSubmit} className="tagora-form-grid">
@@ -621,7 +621,7 @@ export default function TempsTitanPage() {
             </div>
           </div>
 
-          <div style={{ overflowX: "auto" }}>
+          <div style={{ overflowX: "auto", maxWidth: "100%" }}>
             <table style={tableStyle}>
               <thead>
                 <tr>

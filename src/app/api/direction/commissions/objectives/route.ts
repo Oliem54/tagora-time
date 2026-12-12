@@ -21,6 +21,8 @@ import {
   localE2eCommissionObjectives,
   localE2eRefuseExternalWrite,
 } from "@/app/lib/auth/local-e2e-respond.server";
+import { loadAuthorizedWriteCompanies } from "@/app/lib/livraisons/session-company-scope.server";
+import { resolveAuthorizedWriteCompany } from "@/app/lib/livraisons/session-company-scope.shared";
 
 function asText(value: unknown) {
   if (typeof value !== "string") return null;
@@ -143,11 +145,28 @@ export async function POST(req: NextRequest) {
 
     const publish = body.publish === true;
     const actorName = getUserDisplayName(user);
+    const companies = await loadAuthorizedWriteCompanies(user, auth.organizationId);
+    const company = resolveAuthorizedWriteCompany(companies, asText(body.company_context));
+    if (!company.ok) {
+      return NextResponse.json({ error: company.error }, { status: company.status });
+    }
+    const chauffeurId = chauffeur_id ? Math.trunc(chauffeur_id) : null;
+    if (chauffeurId) {
+      const chauffeur = await supabase
+        .from("chauffeurs")
+        .select("id")
+        .eq("id", chauffeurId)
+        .eq("organization_id", auth.organizationId)
+        .maybeSingle();
+      if (chauffeur.error || !chauffeur.data) {
+        return NextResponse.json({ error: "Employe hors de l'organisation." }, { status: 403 });
+      }
+    }
 
     const objectivePayload = {
       title,
       description: asText(body.description),
-      chauffeur_id: chauffeur_id ? Math.trunc(chauffeur_id) : null,
+      chauffeur_id: chauffeurId,
       team_name,
       period_start,
       period_end,
@@ -157,7 +176,8 @@ export async function POST(req: NextRequest) {
       achieved_amount: asNumber(body.achieved_amount) ?? 0,
       achieved_sales_count: Math.trunc(asNumber(body.achieved_sales_count) ?? 0),
       status: publish ? "active" : "draft",
-      company_context: asText(body.company_context),
+      organization_id: auth.organizationId,
+      company_context: company.company,
       created_by: user.id,
       created_by_name: actorName,
       updated_by: user.id,
@@ -184,8 +204,25 @@ export async function POST(req: NextRequest) {
       const rulesPayload = parsedRules.map((rule) => ({
         ...rule,
         objective_id: objectiveId,
+        organization_id: auth.organizationId,
+        company_context: company.company,
+        created_by: user.id,
+        created_by_name: actorName,
       }));
-      const rulesRes = await supabase.from("commission_rules").insert(rulesPayload);
+      let rulesRes = await supabase.from("commission_rules").insert(rulesPayload);
+      if (
+        rulesRes.error &&
+        /created_by|company_context|organization_id|schema cache|PGRST204|42703/i.test(
+          rulesRes.error.message
+        )
+      ) {
+        rulesRes = await supabase.from("commission_rules").insert(
+          parsedRules.map((rule) => ({
+            ...rule,
+            objective_id: objectiveId,
+          }))
+        );
+      }
       if (rulesRes.error) {
         return NextResponse.json(
           {

@@ -44,6 +44,10 @@ describe("finance migrations prepared and not applied", () => {
     expect(historySql).toContain("horora_finance_change_payload");
     expect(historySql).toContain("'telephone'");
     expect(historySql).toContain("horora_list_finance_change_events");
+    expect(historySql).toContain("horora_delete_estimated_commission_entries");
+    expect(historySql).toContain(
+      "revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) from authenticated"
+    );
     expect(historySql).toContain(
       "revoke all on function public.horora_list_finance_change_events(uuid, uuid, text[]) from authenticated"
     );
@@ -70,6 +74,13 @@ describe("finance migrations prepared and not applied", () => {
   it("passes server companies to the history read and ignores a client company", () => {
     expect(historyRoute).toContain("requireCommissionsAccess");
     expect(historyRoute).toContain("loadAuthorizedWriteCompanies(auth.user, auth.organizationId)");
+    const objectiveRoute = readFileSync(
+      join(process.cwd(), "src/app/api/direction/commissions/objectives/route.ts"),
+      "utf8"
+    );
+    expect(objectiveRoute).toContain("resolveAuthorizedWriteCompany");
+    expect(objectiveRoute).toContain("organization_id: auth.organizationId");
+    expect(objectiveRoute).not.toContain("company_context: asText(body.company_context)");
     expect(historyRoute).toContain("p_company_codes: companies");
     expect(historyRoute).not.toContain("searchParams");
     expect(historyRoute).not.toContain("req.json");

@@ -384,6 +384,7 @@ export default function GpsBasesAdminClient() {
         ) : null}
 
         <div
+          className="horora-stack-narrow"
           style={{
             display: "grid",
             gridTemplateColumns: "minmax(320px, 0.95fr) minmax(0, 1.2fr)",
@@ -591,7 +592,7 @@ export default function GpsBasesAdminClient() {
                   />
                 </FormField>
 
-                <div className="ui-grid-3" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+                <div className="ui-grid-3">
                   <FormField label="Latitude" required>
                     <input
                       className="tagora-input"
