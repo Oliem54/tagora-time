@@ -402,7 +402,8 @@ alter table public.commission_entries
 create or replace function public.horora_delete_estimated_commission_entries(
   p_objective_id uuid,
   p_actor uuid,
-  p_actor_name text
+  p_actor_name text,
+  p_organization_id uuid
 )
 returns void
 language plpgsql
@@ -410,28 +411,37 @@ security definer
 set search_path = pg_catalog
 as $$
 begin
-  if p_objective_id is null or p_actor is null then
-    raise exception 'finance actor and objective are required';
+  if p_objective_id is null or p_actor is null or p_organization_id is null then
+    raise exception 'finance actor, objective and organization are required';
+  end if;
+  if not exists (
+    select 1
+    from public.sales_objectives so
+    where so.id = p_objective_id
+      and so.organization_id = p_organization_id
+  ) then
+    raise exception 'objective outside authorized organization';
   end if;
   perform set_config('horora.actor_user_id', p_actor::text, true);
   perform set_config('horora.actor_name', coalesce(p_actor_name, ''), true);
   delete from public.commission_entries
   where objective_id = p_objective_id
-    and status = 'estimated';
+    and status = 'estimated'
+    and (organization_id is null or organization_id = p_organization_id);
 end;
 $$;
 
-comment on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) is
-  'Deletes estimated commission entries as the HORORA session actor. The actor argument is the server session user.';
+comment on function public.horora_delete_estimated_commission_entries(uuid, uuid, text, uuid) is
+  'Deletes estimated commission entries for an objective in the session organization. The actor argument is the server session user.';
 
-revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) from public;
-revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) from anon;
-revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) from authenticated;
+revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text, uuid) from public;
+revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text, uuid) from anon;
+revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text, uuid) from authenticated;
 
 do $$
 begin
   if exists (select 1 from pg_catalog.pg_roles where rolname = 'service_role') then
-    execute 'grant execute on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) to service_role';
+    execute 'grant execute on function public.horora_delete_estimated_commission_entries(uuid, uuid, text, uuid) to service_role';
   end if;
 end $$;
 

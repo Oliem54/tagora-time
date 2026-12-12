@@ -18,10 +18,16 @@ export async function POST(
     if (!auth.ok) return auth.response;
     const { supabase, user } = auth;
     const { id } = await params;
-    const result = await recalculateObjectiveCommissions(supabase, id, todayIsoLocal(), {
-      userId: user.id,
-      actorName: getUserDisplayName(user),
-    });
+    const result = await recalculateObjectiveCommissions(
+      supabase,
+      id,
+      todayIsoLocal(),
+      {
+        userId: user.id,
+        actorName: getUserDisplayName(user),
+      },
+      auth.organizationId
+    );
     if ("error" in result) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }

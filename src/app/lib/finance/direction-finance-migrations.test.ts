@@ -45,8 +45,11 @@ describe("finance migrations prepared and not applied", () => {
     expect(historySql).toContain("'telephone'");
     expect(historySql).toContain("horora_list_finance_change_events");
     expect(historySql).toContain("horora_delete_estimated_commission_entries");
+    expect(historySql).toContain("p_organization_id uuid");
+    expect(historySql).toContain("so.organization_id = p_organization_id");
+    expect(historySql).toContain("objective outside authorized organization");
     expect(historySql).toContain(
-      "revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text) from authenticated"
+      "revoke all on function public.horora_delete_estimated_commission_entries(uuid, uuid, text, uuid) from authenticated"
     );
     expect(historySql).toContain(
       "revoke all on function public.horora_list_finance_change_events(uuid, uuid, text[]) from authenticated"

@@ -65,15 +65,39 @@ function financeStampColumnMissing(message: string) {
   );
 }
 
+async function deleteEstimatedEntriesForObjective(
+  supabase: AdminClient,
+  objectiveId: string,
+  organizationId: string
+) {
+  const scoped = await supabase
+    .from("commission_entries")
+    .delete()
+    .eq("objective_id", objectiveId)
+    .eq("status", "estimated")
+    .eq("organization_id", organizationId);
+  if (!scoped.error || !financeStampColumnMissing(scoped.error.message)) return scoped.error;
+  const plain = await supabase
+    .from("commission_entries")
+    .delete()
+    .eq("objective_id", objectiveId)
+    .eq("status", "estimated");
+  return plain.error;
+}
+
 export async function recalculateObjectiveCommissions(
   supabase: AdminClient,
   objectiveId: string,
   todayIso: string,
-  actor?: { userId: string; actorName: string }
+  actor: { userId: string; actorName: string } | undefined,
+  organizationId: string
 ) {
   const bundle = await loadObjectiveCommissionBundle(supabase, objectiveId);
   if ("error" in bundle) {
     return { error: bundle.error, status: 404 as const };
+  }
+  if (!organizationId || bundle.organizationId !== organizationId) {
+    return { error: "Objectif hors de l'organisation autorisee.", status: 403 as const };
   }
 
   const computedStatus = deriveObjectiveStatus(bundle.objective, todayIso);
@@ -90,13 +114,15 @@ export async function recalculateObjectiveCommissions(
         ? { updated_by: actor.userId, updated_by_name: actor.actorName }
         : {}),
     })
-    .eq("id", objectiveId);
+    .eq("id", objectiveId)
+    .eq("organization_id", organizationId);
 
   if (actor) {
     const deleted = await supabase.rpc("horora_delete_estimated_commission_entries", {
       p_objective_id: objectiveId,
       p_actor: actor.userId,
       p_actor_name: actor.actorName,
+      p_organization_id: organizationId,
     });
     if (
       deleted.error &&
@@ -107,18 +133,10 @@ export async function recalculateObjectiveCommissions(
       return { error: deleted.error.message, status: 400 as const };
     }
     if (deleted.error) {
-      await supabase
-        .from("commission_entries")
-        .delete()
-        .eq("objective_id", objectiveId)
-        .eq("status", "estimated");
+      await deleteEstimatedEntriesForObjective(supabase, objectiveId, organizationId);
     }
   } else {
-    await supabase
-      .from("commission_entries")
-      .delete()
-      .eq("objective_id", objectiveId)
-      .eq("status", "estimated");
+    await deleteEstimatedEntriesForObjective(supabase, objectiveId, organizationId);
   }
 
   const salesBasis = salesBasisForObjective(bundle.objective);

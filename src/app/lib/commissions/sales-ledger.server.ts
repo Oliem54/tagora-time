@@ -352,7 +352,8 @@ export async function insertSaleLines(input: {
     input.supabase,
     input.objectiveId,
     input.todayIso,
-    { userId: input.user.id, actorName: input.actorName }
+    { userId: input.user.id, actorName: input.actorName },
+    context.organizationId
   );
   if ("error" in recalculated) {
     return { ok: false as const, error: recalculated.error, status: recalculated.status };

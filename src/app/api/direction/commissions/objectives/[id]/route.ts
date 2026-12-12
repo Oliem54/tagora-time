@@ -220,6 +220,7 @@ export async function PATCH(
       .from("sales_objectives")
       .update(patch)
       .eq("id", id)
+      .eq("organization_id", auth.organizationId)
       .select("*")
       .maybeSingle();
 
@@ -246,10 +247,16 @@ export async function PATCH(
     let commissionRecalculated = false;
     let commissionError: string | null = null;
     if (replacesAchieved) {
-      const recalc = await recalculateObjectiveCommissions(supabase, id, todayIsoLocal(), {
-        userId: user.id,
-        actorName,
-      });
+      const recalc = await recalculateObjectiveCommissions(
+        supabase,
+        id,
+        todayIsoLocal(),
+        {
+          userId: user.id,
+          actorName,
+        },
+        auth.organizationId
+      );
       if ("error" in recalc) {
         commissionError = recalc.error ?? null;
       } else {

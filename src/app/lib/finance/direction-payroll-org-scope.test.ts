@@ -62,6 +62,10 @@ describe("direction payroll organization scope", () => {
     expect(historicalCompanySql).not.toContain("create or replace view public.direction_company_hours_daily");
     expect(historicalCompanySql).toContain("m.user_id = auth.uid()");
     expect(historicalCompanySql).toContain("m.organization_id = p_organization_id");
+    expect(historicalCompanySql).toContain("p_company_context is null");
+    expect(historicalCompanySql).toContain("current_company.id = p_company_id");
+    expect(historicalCompanySql).toContain("current_company.status = 'active'");
+    expect(historicalCompanySql).toContain("p_company_context is not null");
     expect(historicalCompanySql).toContain("btrim(oc.company_code) = btrim(p_company_context)");
     expect(historicalCompanySql).toContain("has_app_permission('terrain')");
     expect(historicalCompanySql).not.toContain("oc.id = p_company_id");
